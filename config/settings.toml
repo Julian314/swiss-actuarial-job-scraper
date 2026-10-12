@@ -1,0 +1,171 @@
+# actjobs settings. Relative paths are resolved against the project root (parent of config/).
+
+[general]
+db_path = "data/jobs.db"
+log_dir = "logs"
+report_dir = "reports"
+timezone = "Europe/Zurich"
+include_liechtenstein = false   # Vaduz/Schaan postings are excluded unless true
+
+[schedule]
+time = "07:00"                  # used by `actjobs schedule`; the systemd timer has its own copy
+run_on_start_if_missed = true
+
+[http]
+user_agent = "actjobs/0.1 (personal job-search crawler; low volume)"
+min_delay_seconds = 2.5         # per host
+timeout_seconds = 30
+max_retries = 4
+respect_robots = true
+
+[lifecycle]
+close_after_missed_runs = 3     # healthy runs a posting must be missing before it is closed
+verify_before_close = true      # re-check relevant postings' detail pages before closing
+health_window_runs = 7
+health_min_ratio = 0.3          # a source returning < 30% of its recent average is "unhealthy"
+
+[output]
+# Which new jobs appear in the daily digest. All relevant jobs are stored regardless.
+seniorities = ["intern", "working_student", "trainee", "graduate", "junior", "unspecified"]
+categories = []                 # empty = all; e.g. ["actuarial", "underwriting"]
+cantons = []                    # empty = all; e.g. ["ZH", "BS", "BE"]
+languages = []                  # e.g. ["de", "en"] hides jobs that require French/Italian
+min_workload = 0                # e.g. 40 hides jobs whose max workload is below 40%
+include_borderline = false
+console = true
+markdown = true                 # writes reports/YYYY-MM-DD.md
+
+[discord]
+webhook_url = ""                # or env ACTJOBS_DISCORD_WEBHOOK; leave empty to disable
+channel_key = "discord-webhook"
+
+[llm]
+# Optional local model to settle borderline classifications. Nothing leaves your machine.
+enabled = false
+backend = "ollama"              # "ollama" or "openai_compatible" (llama.cpp server, LM Studio)
+base_url = "http://localhost:11434"
+model = "qwen2.5:7b-instruct"
+api_key = ""
+timeout_seconds = 90
+max_jobs_per_run = 50
+
+# ---------------------------------------------------------------------------- job boards
+# jobs.ch / jobup.ch: robots.txt forbids /api/, so we read the public search pages.
+# Category listings first: a posting found in several searches keeps the first one's hint.
+# kind = "category": every posting is stored (useful for industry-wide trend analysis).
+# kind = "keyword": fuzzy search; pagination stops at the first page with nothing relevant.
+
+[jobcloud."jobs.ch"]
+base_url = "https://www.jobs.ch"
+detail_path = "/de/stellenangebote/detail/{id}/"
+max_pages = 5
+
+[[jobcloud."jobs.ch".searches]]
+path = "/de/stellenangebote/banking-versicherungswesen/aktuariat-mathematik/"
+kind = "category"
+category_hint = "actuarial"
+max_pages = 10
+
+[[jobcloud."jobs.ch".searches]]
+path = "/de/stellenangebote/banking-versicherungswesen/underwriting-product-mgmt/"
+kind = "category"
+max_pages = 10
+
+[[jobcloud."jobs.ch".searches]]
+path = "/de/stellenangebote/banking-versicherungswesen/risk-mgmt-compliance/"
+kind = "category"
+max_pages = 10
+
+[[jobcloud."jobs.ch".searches]]
+path = "/de/stellenangebote/"
+term = "aktuar"
+
+[[jobcloud."jobs.ch".searches]]
+path = "/de/stellenangebote/"
+term = "actuary"
+
+[[jobcloud."jobs.ch".searches]]
+path = "/de/stellenangebote/"
+term = "versicherungsmathematik"
+
+[[jobcloud."jobs.ch".searches]]
+path = "/de/stellenangebote/"
+term = "underwriter"
+
+[[jobcloud."jobs.ch".searches]]
+path = "/de/stellenangebote/"
+term = "risk manager"
+
+[[jobcloud."jobs.ch".searches]]
+path = "/de/stellenangebote/"
+term = "risk analyst"
+
+[[jobcloud."jobs.ch".searches]]
+path = "/de/stellenangebote/"
+term = "quantitative analyst"
+
+[[jobcloud."jobs.ch".searches]]
+path = "/de/stellenangebote/"
+term = "ALM"
+
+[[jobcloud."jobs.ch".searches]]
+path = "/de/stellenangebote/"
+term = "solvency"
+
+[[jobcloud."jobs.ch".searches]]
+path = "/de/stellenangebote/"
+term = "IFRS 17"
+
+[[jobcloud."jobs.ch".searches]]
+path = "/de/stellenangebote/"
+term = "rückversicherung"
+
+[[jobcloud."jobs.ch".searches]]
+path = "/de/stellenangebote/"
+term = "pricing versicherung"
+
+[[jobcloud."jobs.ch".searches]]
+path = "/de/stellenangebote/"
+term = "praktikum versicherung"
+
+[[jobcloud."jobs.ch".searches]]
+path = "/de/stellenangebote/"
+term = "graduate insurance"
+
+[jobcloud."jobup.ch"]
+base_url = "https://www.jobup.ch"
+detail_path = "/fr/emplois/detail/{id}/"
+max_pages = 5
+
+[[jobcloud."jobup.ch".searches]]
+path = "/fr/emplois/assurances/"
+kind = "category"
+max_pages = 30
+
+[[jobcloud."jobup.ch".searches]]
+path = "/fr/emplois/"
+term = "actuaire"
+
+[[jobcloud."jobup.ch".searches]]
+path = "/fr/emplois/"
+term = "actuariat"
+
+[[jobcloud."jobup.ch".searches]]
+path = "/fr/emplois/"
+term = "souscripteur"
+
+[[jobcloud."jobup.ch".searches]]
+path = "/fr/emplois/"
+term = "gestion des risques"
+
+[[jobcloud."jobup.ch".searches]]
+path = "/fr/emplois/"
+term = "risk manager"
+
+[[jobcloud."jobup.ch".searches]]
+path = "/fr/emplois/"
+term = "analyste quantitatif"
+
+[[jobcloud."jobup.ch".searches]]
+path = "/fr/emplois/"
+term = "réassurance"
