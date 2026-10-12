@@ -82,3 +82,19 @@ def test_default_country_for_swiss_boards() -> None:
 def test_canton_code_without_country() -> None:
     r = resolve_location(_job(locations=[RawLocation(city="Basel", canton="BS")]))
     assert r.is_swiss and r.canton == "BS"
+
+
+@pytest.mark.parametrize(
+    ("raw", "clean"),
+    [
+        ("CH - Zürich", "Zürich"),
+        ("Zurich, CH-ZH", "Zürich"),
+        ("Buchs 1", "Buchs"),
+        ("Chur", "Chur"),
+        (None, None),
+    ],
+)
+def test_clean_city(raw, clean) -> None:
+    from actjobs.pipeline.location import clean_city
+
+    assert clean_city(raw) == clean

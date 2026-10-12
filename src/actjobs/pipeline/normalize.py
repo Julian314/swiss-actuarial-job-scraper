@@ -18,7 +18,7 @@ _GENDER_RE = re.compile(
     [\(\[]\s*(?:[mwfdhxa*]{1,3}\s*[/|,]\s*){1,4}[mwfdhxa*]{1,3}\s*[\)\]]   # (m/w/d) (h/f)
     | [\(\[]\s*(?:a|all\s+genders?|alle|tous\s+genres|m\s*w\s*d)\s*[\)\]]      # (a) (all genders)
     | \s[-–]\s*all\s+genders?\b
-    | \b(?:m|w|f|h)\s*/\s*(?:w|m|f|h)\s*/\s*(?:d|x)\b                          # m/w/d without parens
+    | \b[mwfhdx](?:\s*/\s*[mwfhdx]){2,3}\b                                     # m/w/d, m/f/x/d bare
     """,
     re.IGNORECASE | re.VERBOSE,
 )
@@ -26,15 +26,11 @@ _GENDER_RE = re.compile(
 _GENDER_SUFFIX_RE = re.compile(
     r"(?<=\w)(?:/|:|\*|_|·)(?:in|innen|e|ne|rice|euse)\b|\((?:in|e)\)", re.I
 )
+_WL = r"(?:pensum\s*)?(?:\d{1,3}\s*%?\s*(?:-|–|bis|à|a|to)\s*\d{1,3}\s*%|\d{1,3}\s*%)"
 _WORKLOAD_FRAGMENT_RE = re.compile(
-    r"""
-    [\[\(,–-]?\s*
-    (?:pensum\s*)?
-    \d{1,3}\s*%?\s*(?:-|–|bis|à|a|to)\s*\d{1,3}\s*%     # 80-100%, 80 % - 100 %
-    \s*[\]\)]?
-    | [\[\(,–-]?\s*\d{1,3}\s*%\s*[\]\)]?                # 100%
-    """,
-    re.IGNORECASE | re.VERBOSE,
+    rf"[\[\(]\s*{_WL}\s*[\]\)]"  # (80-100%) [80–100 %]: drop the brackets too
+    rf"|[,–-]?\s*{_WL}",  # ", 80-100%" / "- 100%": leave surrounding brackets alone
+    re.IGNORECASE,
 )
 _WS_RE = re.compile(r"\s+")
 
@@ -58,6 +54,9 @@ def clean_title(title: str) -> str:
     t = _GENDER_RE.sub(" ", t)
     t = _GENDER_SUFFIX_RE.sub("", t)
     t = _WORKLOAD_FRAGMENT_RE.sub(" ", t)
+    # Separators orphaned by the removals: "(Hybrid, ; )" -> "(Hybrid)"
+    t = re.sub(r"\s*[,;]\s*(?=[,;\)\]])", "", t)
+    t = re.sub(r"([\(\[])\s*[,;]\s*", r"\1", t)
     t = re.sub(r"[\[\(]\s*[\]\)]", " ", t)  # empty brackets left behind
     t = _WS_RE.sub(" ", t).strip(" -,;|/")
     return t or title.strip()

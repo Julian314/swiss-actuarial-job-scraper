@@ -260,11 +260,23 @@ def resolve_segment(segment: str) -> ResolvedLocation:
     return ResolvedLocation(is_swiss=None, remote=remote)
 
 
+_CITY_NOISE = re.compile(r"^\s*ch\s*-\s*|,?\s*\bch(?:-[a-z]{2})?\s*$|\s+\d{1,2}\s*$", re.I)
+
+
+def clean_city(city: str | None) -> str | None:
+    """'CH - Zürich' / 'Zurich, CH-ZH' / 'Buchs 1' -> official locality name when known."""
+    if not city:
+        return None
+    raw = _CITY_NOISE.sub("", city.strip()).strip(" ,-") or city.strip()
+    name, _, _ = gazetteer().lookup_name(fold(raw))
+    return name or raw
+
+
 def _from_structured(loc: RawLocation) -> ResolvedLocation | None:
     country = (loc.country or "").upper() or None
     if country in ("CHE", "SWITZERLAND"):
         country = "CH"
-    city = (loc.city or "").strip() or None
+    city = clean_city(loc.city)
     canton = (loc.canton or "").upper() or None
     if canton and canton not in CANTONS:
         canton = gazetteer().canton_names.get(fold(canton))

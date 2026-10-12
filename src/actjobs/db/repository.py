@@ -186,7 +186,14 @@ class Repository:
         if key in aliases:
             return aliases[key]
         for prefix, cid in self._prefix_aliases:
-            if key == prefix or key.startswith(prefix + " "):
+            # Short last words ("Swiss Re*", "AXA*") need a word boundary so they do not swallow
+            # "Swiss Retail" or "Axalta"; longer ones ("Zürich Versicherung*") match any suffix.
+            short = len(prefix.rsplit(" ", 1)[-1]) <= 3
+            if (
+                key == prefix
+                or key.startswith(prefix + " ")
+                or (not short and key.startswith(prefix))
+            ):
                 ref = self._company_by_id(cid)
                 aliases[key] = ref
                 return ref

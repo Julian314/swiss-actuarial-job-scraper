@@ -36,6 +36,14 @@ from actjobs.pipeline.normalize import (
             "Team Member Origination Underwriting",
         ),
         ("Medizinischer Codierer (a) 60-80% - befristet", "Medizinischer Codierer - befristet"),
+        (
+            "Underwriter Facultative Property (Hybrid, m/f/x/d; 80-100%)",
+            "Underwriter Facultative Property (Hybrid)",
+        ),
+        (
+            "Intern P&C Underwriting (4-6 months; m/f/x/d; 80-100%)",
+            "Intern P&C Underwriting (4-6 months)",
+        ),
     ],
 )
 def test_clean_title(raw: str, expected: str) -> None:
