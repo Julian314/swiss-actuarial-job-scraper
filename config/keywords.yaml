@@ -4,7 +4,7 @@
 # (ü→u, é→e), dashes normalized. Write patterns accent-free: "rueckversicherung|ruckversicherung".
 # Use \b for word boundaries. The 'version' is stored with every classified job; bump it when you
 # change rules materially, then run `actjobs reclassify`.
-version: 1
+version: 2
 
 thresholds:
   relevant: 4.0         # score >= relevant  -> relevant
@@ -79,7 +79,11 @@ exclude:
   - {pattern: '\bsales\b|\bverkauf|\bvente\b|\bvendit|\bconseill(?:er|ere)\b|\bconsulente\b|\bakquisiteur|\bacquisition\b|business development|account manag', weight: -3}
   - {pattern: 'privatkunden|firmenkunden|relationship manag|private bank|wealth manag|anlageberat|kundenbetreu', weight: -4}
   # IT, security, operations, support functions.
-  - {pattern: 'cyber|information security|informationssicherheit|securite de l.information|\bciso\b|\bit[- ]risk|\bit[- ]security', weight: -4}
+  - {pattern: 'cyber|information security|informationssicherheit|securite de l.information|\bciso\b|\bit[- ]risk|\bit[- ]security|technology risk|information risk|sap security', weight: -4}
+  # Occupational safety, medical bill checking and forensics also say "risk" or "tarif".
+  - {pattern: 'safety officer|sicherheitsbeauftragt|arbeitssicherheit|brandschutz|securite au travail|security coordinator', weight: -4}
+  - {pattern: 'tarifkontroll|wirtschaftlichkeitspruf|rechnungspruf|leistungspruf|controle des factures', weight: -4}
+  - {pattern: 'forensic|forensik|document review', weight: -3}
   - {pattern: '\bsoftware engineer|\bdeveloper|entwickler|\bdevops|system ?engineer|\bplatform engineer|\binformatiker', weight: -3}
   - {pattern: 'kundendienst|customer service|call ?cent|service client|\bhelpdesk|kundencenter', weight: -4}
   - {pattern: '\bsachbearbeit|\bgestionnaire\b|\bassistent|\bassistant\b|\bassistante\b|administration|sekretar|secretaire|\breception', weight: -2}

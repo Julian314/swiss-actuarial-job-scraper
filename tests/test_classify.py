@@ -90,6 +90,11 @@ NOT_RELEVANT = [
     ("Gestionnaire Sinistres (allemand-français)", "insurance"),
     ("Software Engineer Python", "insurance"),
     ("HR Business Partner", "insurance"),
+    ("Senior Consultant - Assurance - Technology Risk", "consulting"),
+    ("Risk Manager / Safety Officer (m/f/d) 80-100%", None),
+    ("Risk Manager*in / Sicherheitsbeauftragte*r (m/w/d)", None),
+    ("Fachspezialist/in Tarifkontrolle und Wirtschaftlichkeitsprüfung", "health_insurance"),
+    ("Praktikum - Risk Consulting - Forensic", "consulting"),
 ]
 
 
