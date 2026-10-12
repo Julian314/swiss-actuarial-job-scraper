@@ -30,6 +30,10 @@ from actjobs.pipeline.normalize import (
             "Senior Underwriter / Underwriter Energy",
         ),
         ("Actuaire (h/f) 100%", "Actuaire"),
+        (
+            "Senior Property Treaty Underwriter (Hybrid m/f/x/d)",
+            "Senior Property Treaty Underwriter (Hybrid)",
+        ),
         ("Risk Manager", "Risk Manager"),
         (
             "Team Member Origination Underwriting - all genders",

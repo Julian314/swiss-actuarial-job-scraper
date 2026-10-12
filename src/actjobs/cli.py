@@ -117,7 +117,7 @@ def _print_source_table(result) -> None:
 
 @app.command()
 def schedule(config: ConfigOpt = None, verbose: VerboseOpt = False) -> None:
-    """Run as a long-lived daemon that scrapes daily at [schedule].time (Europe/Zurich)."""
+    """Run as a long-lived daemon that scrapes daily at the configured time (Europe/Zurich)."""
     from apscheduler.schedulers.blocking import BlockingScheduler
     from apscheduler.triggers.cron import CronTrigger
 

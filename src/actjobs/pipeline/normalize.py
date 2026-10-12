@@ -58,7 +58,8 @@ def clean_title(title: str) -> str:
     t = re.sub(r"\s*[,;]\s*(?=[,;\)\]])", "", t)
     t = re.sub(r"([\(\[])\s*[,;]\s*", r"\1", t)
     t = re.sub(r"[\[\(]\s*[\]\)]", " ", t)  # empty brackets left behind
-    t = _WS_RE.sub(" ", t).strip(" -,;|/")
+    t = _WS_RE.sub(" ", t)
+    t = re.sub(r"([\(\[])\s+|\s+([\)\]])", r"\1\2", t).strip(" -,;|/")
     return t or title.strip()
 
 
