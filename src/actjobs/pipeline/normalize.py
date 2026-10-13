@@ -36,6 +36,7 @@ _WS_RE = re.compile(r"\s+")
 
 
 def strip_accents(text: str) -> str:
+    """Remove combining marks: 'Zürich' → 'Zurich', 'Genève' → 'Geneve'."""
     decomposed = unicodedata.normalize("NFKD", text)
     return "".join(c for c in decomposed if not unicodedata.combining(c))
 
@@ -100,6 +101,7 @@ _SALARY_RE = re.compile(
 
 
 def _money(s: str) -> int:
+    """Parse a money amount: 95'000 → 95000, 120k → 120000."""
     s = s.strip()
     mult = 1000 if s[-1:] in "kK" else 1
     digits = re.sub(r"[^\d]", "", s)
@@ -152,6 +154,7 @@ def html_to_text(markup: str | None) -> str:
 
 
 def _tidy(text: str) -> str:
+    """Collapse whitespace per line and keep at most one blank line between blocks."""
     lines = [_WS_RE.sub(" ", line).strip() for line in text.replace("\r", "").split("\n")]
     out: list[str] = []
     for line in lines:
@@ -164,6 +167,7 @@ def _tidy(text: str) -> str:
 
 
 def parse_iso_datetime(value: str | None) -> datetime | None:
+    """Parse an ISO date or datetime (``Z`` allowed) to aware UTC; naive values are UTC."""
     if not value:
         return None
     try:

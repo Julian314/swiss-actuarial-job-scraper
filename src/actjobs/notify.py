@@ -17,6 +17,8 @@ log = logging.getLogger(__name__)
 
 
 class Notifier(Protocol):
+    """Digest delivery target. ``channel`` is the key used in the ``notifications`` table."""
+
     channel: str
 
     def send(self, digest: Digest) -> list[int]:
@@ -25,6 +27,8 @@ class Notifier(Protocol):
 
 
 class ConsoleNotifier:
+    """Prints the digest with Rich; never marks jobs as notified."""
+
     channel = "console"
 
     def __init__(self, console: Console | None = None) -> None:
@@ -36,6 +40,8 @@ class ConsoleNotifier:
 
 
 class MarkdownFileNotifier:
+    """Writes ``<report_dir>/YYYY-MM-DD.md`` (``-run<id>`` suffix if that file exists)."""
+
     channel = "markdown"
 
     def __init__(self, report_dir: Path, tz: str = "Europe/Zurich") -> None:
@@ -63,6 +69,7 @@ class DiscordWebhookNotifier:
         self.channel = channel
 
     def _messages(self, digest: Digest) -> list[str]:
+        """Render the digest as Discord messages of at most ~1900 characters each."""
         header = f"**{len(digest.jobs)} new actuarial/risk jobs in Switzerland**"
         lines = [header]
         for cat in CATEGORY_LABELS:
@@ -89,6 +96,7 @@ class DiscordWebhookNotifier:
         return chunks
 
     def send(self, digest: Digest) -> list[int]:
+        """Post the digest; silent when there are neither jobs nor warnings."""
         if not digest.jobs and not digest.warnings:
             return []
         with httpx.Client(timeout=20) as client:
@@ -101,4 +109,5 @@ class DiscordWebhookNotifier:
 
 
 def discord_webhook_url(configured: str) -> str:
+    """``$ACTJOBS_DISCORD_WEBHOOK`` if set, else the configured URL (may be empty)."""
     return os.environ.get("ACTJOBS_DISCORD_WEBHOOK") or configured

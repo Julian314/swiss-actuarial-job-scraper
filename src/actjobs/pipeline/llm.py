@@ -19,6 +19,7 @@ from actjobs.models import Category, Seniority
 
 log = logging.getLogger(__name__)
 
+# Part of the llm_cache key: bump it whenever SYSTEM_PROMPT or VERDICT_SCHEMA changes.
 PROMPT_VERSION = "1"
 
 VERDICT_SCHEMA: dict[str, Any] = {
@@ -44,6 +45,8 @@ Answer only with JSON matching the schema. Postings may be German, French, Itali
 
 @dataclass(frozen=True, slots=True)
 class LLMVerdict:
+    """A parsed model answer; enum fields are already clamped to valid values."""
+
     relevant: bool
     category: str
     seniority: str
@@ -61,6 +64,12 @@ class LLMVerdict:
 
 
 class LLMAdjudicator(Protocol):
+    """Anything that can give a second opinion on a borderline job.
+
+    ``model_id`` is part of the cache key. ``adjudicate`` returns None when no verdict is
+    available (disabled, failed, over the per-run limit, unparseable output).
+    """
+
     model_id: str
 
     def adjudicate(
@@ -69,6 +78,8 @@ class LLMAdjudicator(Protocol):
 
 
 class NullAdjudicator:
+    """Used when the LLM is disabled: never returns a verdict."""
+
     model_id = "none"
 
     def adjudicate(
@@ -78,6 +89,7 @@ class NullAdjudicator:
 
 
 def _parse_verdict(content: str) -> LLMVerdict | None:
+    """Extract the JSON object from model output (tolerating code fences); None if invalid."""
     text = content.strip()
     if text.startswith("```"):
         text = text.strip("`")
@@ -173,4 +185,5 @@ class LocalLLMAdjudicator:
 
 
 def build_adjudicator(settings: LLMSettings) -> LLMAdjudicator:
+    """A ``LocalLLMAdjudicator`` if ``[llm] enabled``, else a ``NullAdjudicator``."""
     return LocalLLMAdjudicator(settings) if settings.enabled else NullAdjudicator()

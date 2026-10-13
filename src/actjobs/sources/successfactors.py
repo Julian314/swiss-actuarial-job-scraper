@@ -35,6 +35,8 @@ def _int(s: str) -> int:
 
 
 class SuccessFactorsSource(Source):
+    """Pages through ``/search/?startrow=N`` until the total from the pagination label."""
+
     supports_detail = True
 
     def __init__(self, company: Company, cfg: dict[str, Any]) -> None:
@@ -72,6 +74,11 @@ class SuccessFactorsSource(Source):
                 return
 
     def parse_listing(self, html: str) -> tuple[list[RawJob], int | None]:
+        """Parse one search page into postings and the total result count (if shown).
+
+        Raises:
+            FetchError: The page has no result table at all (layout change).
+        """
         tree = LexborHTMLParser(html)
         total: int | None = None
         label = tree.css_first(".paginationLabel")
@@ -118,6 +125,7 @@ class SuccessFactorsSource(Source):
             job.location_text = country.text(strip=True)
 
     def is_still_open(self, ctx: SourceContext, source_job_id: str, url: str) -> bool | None:
+        """Gone on 404/410, an error-page redirect or a "no longer available" notice."""
         try:
             resp = ctx.http.get(url)
         except FetchError:

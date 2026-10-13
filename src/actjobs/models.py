@@ -9,6 +9,12 @@ from typing import Any
 
 
 class Seniority(StrEnum):
+    """Career level of a posting, derived from title and description signals.
+
+    ``UNSPECIFIED`` means no signal was found; the default digest treats it as possibly
+    entry-level.
+    """
+
     INTERN = "intern"
     WORKING_STUDENT = "working_student"
     TRAINEE = "trainee"
@@ -19,6 +25,8 @@ class Seniority(StrEnum):
     LEAD = "lead"
 
 
+# Levels open to students and recent graduates. If a title matches any of them, it wins over
+# senior/lead (see ``Classifier.seniority``).
 ENTRY_LEVEL = frozenset(
     {
         Seniority.INTERN,
@@ -31,6 +39,8 @@ ENTRY_LEVEL = frozenset(
 
 
 class Category(StrEnum):
+    """Job family. Ties are broken in this order (see ``classify._CAT_PRIORITY``)."""
+
     ACTUARIAL = "actuarial"
     UNDERWRITING = "underwriting"
     RISK_MANAGEMENT = "risk_management"
@@ -42,6 +52,8 @@ class Category(StrEnum):
 
 
 class Sector(StrEnum):
+    """Employer sector from the company registry; feeds the classifier's sector bonus."""
+
     INSURANCE = "insurance"
     REINSURANCE = "reinsurance"
     HEALTH_INSURANCE = "health_insurance"
@@ -52,12 +64,15 @@ class Sector(StrEnum):
     OTHER = "other"
 
 
+# Sectors that count as "insurance industry" (currently unused; kept for analysis code).
 INSURANCE_SECTORS = frozenset(
     {Sector.INSURANCE, Sector.REINSURANCE, Sector.HEALTH_INSURANCE, Sector.PENSION_FUND}
 )
 
 
 class SourceStatus(StrEnum):
+    """Health of one source in one run; stored in ``source_runs.status``."""
+
     OK = "ok"
     DEGRADED = "degraded"  # finished, but some requests failed
     UNHEALTHY = "unhealthy"  # finished, but result count looks implausible
@@ -103,6 +118,8 @@ class RawJob:
 
 @dataclass(slots=True)
 class ResolvedLocation:
+    """Result of ``pipeline.location.resolve_location``."""
+
     is_swiss: bool | None  # None = could not tell
     country: str | None = None
     canton: str | None = None
@@ -113,6 +130,13 @@ class ResolvedLocation:
 
 @dataclass(slots=True)
 class Classification:
+    """Result of ``Classifier.classify``, possibly adjusted by the local LLM.
+
+    ``is_relevant`` and ``is_borderline`` are mutually exclusive unless the LLM rejected a
+    borderline job, in which case it stays borderline. ``matched_terms`` lists every rule
+    hit as ``title:``, ``desc:``, ``exclude:``, ``hint:`` or ``sector:`` entries.
+    """
+
     relevance_score: float
     is_relevant: bool
     is_borderline: bool
@@ -126,7 +150,11 @@ class Classification:
 
 @dataclass(slots=True)
 class JobRecord:
-    """A stored, deduplicated job as returned by the service API."""
+    """A stored, deduplicated job as returned by the service API.
+
+    ``title`` is the cleaned display title, ``url`` prefers the employer's own listing, and
+    ``sources`` lists every source that has carried the job.
+    """
 
     id: int
     title: str

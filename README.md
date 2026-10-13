@@ -13,6 +13,9 @@ jobup.ch├─> normalize -> Swiss? -> dedupe -> classify ----┼─> daily dige
 Swiss Re, Zurich, AIG, Julius Bär, Marsh McLennan, ...    └─> Discord webhook (optional)
 ```
 
+Developer documentation (architecture, data flow, module reference, data model,
+classification, sources, configuration, operations, testing) lives in [`docs/`](docs/README.md).
+
 ## Quick start
 
 ```bash
@@ -45,7 +48,7 @@ loginctl enable-linger "$USER"        # optional: run even when you are not logg
 journalctl --user -u actjobs.service  # logs (also in logs/actjobs.log)
 ```
 
-**2. Built-in scheduler (any OS, or inside the future bot process).**
+**2. Built-in scheduler (Linux/macOS/WSL, or inside the future bot process).**
 `actjobs schedule` runs daily at `[schedule].time` in Europe/Zurich time. It also runs
 immediately if the last successful run is older than 20 hours.
 
@@ -241,9 +244,9 @@ and per-channel "already posted" bookkeeping:
 from actjobs.service import JobService
 from actjobs.db.repository import JobFilter
 
-svc = JobService()                                   # ./config/settings.toml or $ACTJOBS_CONFIG
+svc = JobService()  # ./config/settings.toml or $ACTJOBS_CONFIG
 result, digest = svc.run_scrape(trigger="discord", notify=False)
-jobs = svc.unnotified("discord:<channel-id>")        # applies [output] filters
+jobs = svc.unnotified("discord:<channel-id>")  # applies [output] filters
 svc.mark_notified([j.id for j in jobs], "discord:<channel-id>")
 svc.query_jobs(JobFilter(categories=["underwriting"], cantons=["ZH"], seniorities=["junior"]))
 svc.stats()

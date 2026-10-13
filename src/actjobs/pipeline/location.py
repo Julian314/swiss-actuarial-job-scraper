@@ -113,12 +113,24 @@ _SEGMENT_SPLIT = re.compile(r"\s*(?:;|\||\n|/(?!bienne)|\bund\b|\bet\b|\band\b)\
 
 @dataclass(frozen=True, slots=True)
 class _Locality:
+    """One row of the gazetteer CSV."""
+
     name: str
     canton: str
     country: str
 
 
 class Gazetteer:
+    """In-memory index of ``data/ch_localities.csv`` (Swiss + Liechtenstein localities).
+
+    Attributes:
+        by_postal: Postal code → localities with that code.
+        by_name: Folded locality/municipality name (plus ``ae/oe/ue`` variants) →
+            {(canton, country)}.
+        display: Folded name → official spelling.
+        canton_names: Folded canton name in any national language → canton code.
+    """
+
     def __init__(self) -> None:
         self.by_postal: dict[str, list[_Locality]] = {}
         self.by_name: dict[str, set[tuple[str, str]]] = {}  # folded name -> {(canton, country)}
@@ -162,6 +174,7 @@ class Gazetteer:
 
 @lru_cache(maxsize=1)
 def gazetteer() -> Gazetteer:
+    """The process-wide gazetteer, loaded on first use."""
     return Gazetteer()
 
 
@@ -173,6 +186,7 @@ def _umlaut_key(name: str) -> str:
 
 
 def _same_place(official: str, mentioned: str) -> bool:
+    """Loose name match: the first 3-5 letters agree, ignoring umlaut spelling."""
     a, b = _umlaut_key(official), _umlaut_key(mentioned)
     n = min(len(a), len(b), 5)
     return n >= 3 and a[:n] == b[:n]
@@ -273,6 +287,7 @@ def clean_city(city: str | None) -> str | None:
 
 
 def _from_structured(loc: RawLocation) -> ResolvedLocation | None:
+    """Resolve a source's structured location; None if it carries nothing usable."""
     country = (loc.country or "").upper() or None
     if country in ("CHE", "SWITZERLAND"):
         country = "CH"
@@ -308,7 +323,18 @@ def _from_structured(loc: RawLocation) -> ResolvedLocation | None:
 def resolve_location(
     job: RawJob, *, default_country: str | None = None, include_liechtenstein: bool = False
 ) -> ResolvedLocation:
-    """Resolve a job's location. ``default_country='CH'`` is used for Swiss-only job boards."""
+    """Resolve a job's location from its structured locations and location text.
+
+    Args:
+        job: The posting.
+        default_country: ``"CH"`` for Swiss-only sources: if nothing is known, assume Swiss.
+        include_liechtenstein: Count Liechtenstein locations as Swiss.
+
+    Returns:
+        The most specific Swiss location if any location is Swiss; else a foreign result if
+        any is explicitly foreign; else Swiss (with ``default_country="CH"``) or unknown
+        (``is_swiss=None``), which the runner treats as foreign.
+    """
     results: list[ResolvedLocation] = []
     for loc in job.locations:
         r = _from_structured(loc)

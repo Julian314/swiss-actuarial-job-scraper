@@ -52,6 +52,12 @@ def _find_facet(
 
 
 class WorkdaySource(Source):
+    """Pages through the ``/wday/cxs/<tenant>/<site>/jobs`` JSON API, 20 postings at a time.
+
+    The Switzerland country facet is discovered from the first response and applied; without
+    it, multi-location postings get a detail fetch to learn their country.
+    """
+
     supports_detail = True
 
     def __init__(self, company: Company, cfg: dict[str, Any]) -> None:
@@ -119,6 +125,7 @@ class WorkdaySource(Source):
                 return
 
     def _to_raw(self, p: dict[str, Any]) -> RawJob | None:
+        """Map one ``jobPostings`` entry; the requisition ID (first bullet) is the stable ID."""
         path = p.get("externalPath")
         title = p.get("title")
         if not path or not title:
@@ -137,6 +144,7 @@ class WorkdaySource(Source):
         )
 
     def fetch_detail(self, ctx: SourceContext, job: RawJob) -> None:
+        """Description, start date, country and all locations from ``jobPostingInfo``."""
         path = job.raw.get("externalPath")
         if not path:
             return

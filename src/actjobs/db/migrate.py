@@ -11,6 +11,7 @@ SCHEMA_VERSION = 1
 
 
 def _v1(conn: sqlite3.Connection) -> None:
+    """Initial schema (``schema.sql``)."""
     conn.executescript(resources.files("actjobs.db").joinpath("schema.sql").read_text("utf-8"))
 
 
@@ -19,6 +20,12 @@ MIGRATIONS: dict[int, Callable[[sqlite3.Connection], None]] = {1: _v1}
 
 
 def connect(path: Path | str, *, readonly: bool = False) -> sqlite3.Connection:
+    """Open the database with ``sqlite3.Row`` rows, foreign keys on and a 30 s busy timeout.
+
+    Writable connections create the parent directory and switch to WAL mode, so readers
+    (e.g. a bot) are not blocked by a running scrape. Read-only connections use a
+    ``mode=ro`` URI and require the file to exist.
+    """
     path = Path(path)
     if readonly:
         conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=30)
@@ -33,6 +40,14 @@ def connect(path: Path | str, *, readonly: bool = False) -> sqlite3.Connection:
 
 
 def migrate(conn: sqlite3.Connection) -> int:
+    """Apply all pending migrations, each in its own transaction.
+
+    Returns:
+        The schema version now in effect (``SCHEMA_VERSION``).
+
+    Raises:
+        RuntimeError: The database was created by a newer version of actjobs.
+    """
     current = conn.execute("PRAGMA user_version").fetchone()[0]
     if current > SCHEMA_VERSION:
         raise RuntimeError(

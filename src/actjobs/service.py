@@ -5,7 +5,8 @@ Example (bot)::
     from actjobs.service import JobService
     svc = JobService()                       # reads ./config/settings.toml or $ACTJOBS_CONFIG
     result, digest = svc.run_scrape(trigger="discord", notify=False)
-    for job in svc.unnotified("discord:1234"):
+    jobs = svc.unnotified("discord:1234")   # new matches not yet posted to this channel
+    for job in jobs:
         ...post job...
     svc.mark_notified([j.id for j in jobs], "discord:1234")
 """
@@ -48,11 +49,13 @@ log = logging.getLogger(__name__)
 
 
 class RunInProgressError(RuntimeError):
-    pass
+    """Another process holds the scrape lock (``<db>.lock``)."""
 
 
 @dataclass
 class SourceCheck:
+    """Result of ``JobService.check_sources`` for one source."""
+
     name: str
     ok: bool
     sampled: int
@@ -63,6 +66,7 @@ class SourceCheck:
 
 
 def output_filter(out: OutputSettings, **overrides: Any) -> JobFilter:
+    """Translate ``[output]`` settings into a ``JobFilter``; keyword overrides win."""
     f = JobFilter(
         seniorities=[s.value for s in out.seniorities],
         categories=[c.value for c in out.categories],
@@ -75,6 +79,17 @@ def output_filter(out: OutputSettings, **overrides: Any) -> JobFilter:
 
 
 class JobService:
+    """Facade over configuration, database, scraping and queries.
+
+    Each method opens its own short-lived connection, so one instance can be shared by a
+    long-running process such as a bot. Scrapes are serialized by a file lock.
+
+    Args:
+        config_path: Path to ``settings.toml``; defaults to ``$ACTJOBS_CONFIG`` or
+            ``./config/settings.toml``.
+        cfg: An already loaded configuration (tests use this); takes precedence.
+    """
+
     def __init__(self, config_path: Path | str | None = None, *, cfg: AppConfig | None = None):
         self.cfg = cfg or load_config(config_path)
         self.classifier = Classifier(self.cfg.keywords, self.cfg.keywords_hash)
@@ -82,6 +97,11 @@ class JobService:
     # ------------------------------------------------------------- plumbing
     @contextlib.contextmanager
     def repository(self, *, dry_run: bool = False) -> Iterator[Repository]:
+        """Yield a migrated ``Repository``; the connection is closed afterwards.
+
+        With ``dry_run`` the database is copied into memory first (SQLite backup API), so the
+        run sees existing data but writes nothing back.
+        """
         db = self.cfg.db_path
         if dry_run:
             conn = sqlite3.connect(":memory:")
@@ -101,6 +121,7 @@ class JobService:
 
     @contextlib.contextmanager
     def _lock(self) -> Iterator[None]:
+        """Hold an exclusive, non-blocking ``flock`` on ``<db>.lock`` (POSIX only)."""
         lock_path = self.cfg.db_path.with_suffix(".lock")
         lock_path.parent.mkdir(parents=True, exist_ok=True)
         with lock_path.open("w") as fh:
@@ -118,12 +139,14 @@ class JobService:
         transport: httpx.BaseTransport | None = None,
         sleep: Callable[[float], None] | None = None,
     ) -> HttpClient:
+        """A new ``HttpClient`` from ``[http]``, optionally with a test transport and sleep."""
         kwargs: dict[str, Any] = {"transport": transport}
         if sleep is not None:
             kwargs["sleep"] = sleep
         return HttpClient(self.cfg.settings.http, **kwargs)
 
     def default_notifiers(self, *, dry_run: bool = False) -> list[Notifier]:
+        """Console, Markdown file and Discord notifiers as configured (console only on dry runs)."""
         out = self.cfg.settings.output
         notifiers: list[Notifier] = []
         if out.console:
@@ -155,6 +178,26 @@ class JobService:
         sleep: Callable[[float], None] | None = None,
         adjudicator: LLMAdjudicator | None = None,
     ) -> tuple[RunResult, Digest]:
+        """Run one scrape under the lock, build the digest and deliver it.
+
+        Args:
+            dry_run: Work on an in-memory copy of the DB and skip file/Discord notifiers.
+            only: Restrict to these source names (closing still considers all sources).
+            trigger: Stored in ``scrape_runs.trigger`` (e.g. ``manual``, ``systemd``).
+            notify: Deliver the digest. Jobs delivered by a notifier are recorded under its
+                channel (not on dry runs).
+            notifiers: Override ``default_notifiers``.
+            transport: httpx transport for tests.
+            sleep: Sleep function for tests (skips politeness delays).
+            adjudicator: LLM adjudicator for tests; defaults to ``[llm]`` settings.
+
+        Returns:
+            The run result and the digest of new jobs passing the output filter.
+
+        Raises:
+            RunInProgressError: Another scrape is running.
+            ValueError: ``only`` names an unknown or disabled source.
+        """
         all_sources = build_sources(self.cfg)
         sources = build_sources(self.cfg, only) if only else all_sources
         adjudicator = adjudicator or build_adjudicator(self.cfg.settings.llm)
@@ -190,6 +233,7 @@ class JobService:
         return result, digest
 
     def _digest(self, repo: Repository, result: RunResult | None) -> Digest:
+        """New jobs of this run through the output filter, plus how many it hid."""
         out = self.cfg.settings.output
         if result is None:
             jobs, all_new = [], []
@@ -209,10 +253,12 @@ class JobService:
 
     # -------------------------------------------------------------- queries
     def query_jobs(self, f: JobFilter | None = None) -> list[JobRecord]:
+        """Stored jobs matching ``f``; defaults to the ``[output]`` filter (open, relevant)."""
         with self.repository() as repo:
             return repo.query_jobs(f or output_filter(self.cfg.settings.output))
 
     def new_since(self, iso_timestamp: str, *, apply_output_filter: bool = True) -> list[JobRecord]:
+        """Jobs first seen after ``iso_timestamp`` (UTC ISO string), newest first."""
         f = (
             output_filter(self.cfg.settings.output, first_seen_after=iso_timestamp)
             if apply_output_filter
@@ -221,18 +267,26 @@ class JobService:
         return self.query_jobs(replace(f, order="newest"))
 
     def unnotified(self, channel: str, f: JobFilter | None = None) -> list[JobRecord]:
+        """Matching jobs never delivered to ``channel``, newest first.
+
+        Pair with ``mark_notified`` after posting. ``f`` defaults to the ``[output]`` filter;
+        per-user subscriptions can pass their own filter and channel key.
+        """
         base = f or output_filter(self.cfg.settings.output)
         return self.query_jobs(replace(base, not_notified_channel=channel, order="newest"))
 
     def mark_notified(self, job_ids: list[int], channel: str) -> None:
+        """Record that these jobs were delivered to ``channel``."""
         with self.repository() as repo:
             repo.mark_notified(job_ids, channel)
 
     def stats(self) -> dict[str, Any]:
+        """Summary statistics (see ``Repository.stats``)."""
         with self.repository() as repo:
             return repo.stats()
 
     def last_run(self) -> dict[str, Any] | None:
+        """The latest ``scrape_runs`` row as a dict with its ``sources`` rows, or None."""
         with self.repository() as repo:
             row = repo.latest_run()
             if row is None:
@@ -240,6 +294,7 @@ class JobService:
             return {**dict(row), "sources": [dict(r) for r in repo.source_runs_for(row["id"])]}
 
     def needs_catch_up(self, max_age_hours: float = 20) -> bool:
+        """True if there was no ``ok``/``partial`` run within ``max_age_hours``."""
         with self.repository() as repo:
             row = repo.last_successful_run()
         if row is None:
@@ -249,7 +304,14 @@ class JobService:
 
     # ---------------------------------------------------------- maintenance
     def reclassify(self, *, use_llm: bool = True) -> dict[str, int]:
-        """Re-run classification on stored jobs after editing keywords.yaml."""
+        """Re-run classification on all stored jobs (including closed) after editing rules.
+
+        Args:
+            use_llm: Consult the local LLM for borderline jobs if ``[llm]`` is enabled.
+
+        Returns:
+            Counts: ``changed``, ``became_relevant``, ``no_longer_relevant``.
+        """
         adjudicator = build_adjudicator(self.cfg.settings.llm) if use_llm else None
         changed = became_relevant = no_longer_relevant = 0
         with self.repository() as repo, self.http_client() as http:
@@ -300,7 +362,16 @@ class JobService:
         sample: int = 25,
         transport: httpx.BaseTransport | None = None,
     ) -> list[SourceCheck]:
-        """Live smoke test: fetch a small sample from each source without storing anything."""
+        """Live smoke test: fetch a small sample from each source without storing anything.
+
+        Uses no database and no lock. A source is ok if it yielded at least one posting and
+        raised or recorded no error.
+
+        Args:
+            only: Restrict to these source names.
+            sample: Stop each source after this many postings.
+            transport: httpx transport for tests.
+        """
         checks: list[SourceCheck] = []
         include_li = self.cfg.settings.general.include_liechtenstein
         with self.http_client(transport) as http:
@@ -348,8 +419,10 @@ class JobService:
 
 # Convenience functions for quick scripting / the bot.
 def run_scrape(**kwargs: Any) -> tuple[RunResult, Digest]:
+    """``JobService().run_scrape(**kwargs)`` with the default configuration."""
     return JobService().run_scrape(**kwargs)
 
 
 def query_jobs(f: JobFilter | None = None) -> list[JobRecord]:
+    """``JobService().query_jobs(f)`` with the default configuration."""
     return JobService().query_jobs(f)

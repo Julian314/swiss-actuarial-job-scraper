@@ -26,7 +26,18 @@ _COMPANY_ADAPTERS: dict[str, Callable[[Company, dict[str, Any]], Source]] = {
 
 
 def build_sources(cfg: AppConfig, only: list[str] | None = None) -> list[Source]:
-    """All enabled sources, optionally restricted to names in ``only``."""
+    """Instantiate all enabled sources: job boards first, then employer career sites.
+
+    Args:
+        cfg: Loaded configuration.
+        only: Optional source names to restrict to (e.g. ``["jobs.ch", "company:swiss-re"]``).
+
+    Returns:
+        Sources in run order.
+
+    Raises:
+        ValueError: A name in ``only`` is unknown or disabled.
+    """
     sources: list[Source] = []
     for name, site in cfg.settings.jobcloud.items():
         if site.enabled:

@@ -1,3 +1,5 @@
+"""Logging: Rich console handler plus a daily-rotated file in ``log_dir``."""
+
 from __future__ import annotations
 
 import logging
@@ -8,6 +10,11 @@ from rich.logging import RichHandler
 
 
 def setup_logging(log_dir: Path | None, verbose: bool = False) -> None:
+    """Configure the root logger once per process (later calls are no-ops).
+
+    The console shows WARNING and above (DEBUG with ``verbose``); ``log_dir/actjobs.log``
+    gets INFO and above, rotated at midnight, 30 days kept.
+    """
     root = logging.getLogger()
     if getattr(root, "_actjobs_configured", False):
         return

@@ -42,6 +42,17 @@ SENIORITY_LABELS = {
 
 @dataclass
 class Digest:
+    """What notifiers receive after a run.
+
+    Attributes:
+        generated_at: UTC creation time.
+        run: The run it summarizes (None when built without a run).
+        jobs: New jobs of this run that pass the output filter.
+        hidden_new: New relevant jobs the output filter hid (e.g. senior roles).
+        stats: ``Repository.stats()`` at digest time.
+        warnings: Source-health warnings of the run.
+    """
+
     generated_at: datetime
     run: RunResult | None
     jobs: list[JobRecord]  # new jobs passing the output filter
@@ -51,6 +62,7 @@ class Digest:
 
 
 def workload(j: JobRecord) -> str:
+    """'80–100%', '100%' or '' when unknown."""
     if j.workload_min is None:
         return ""
     if j.workload_min == j.workload_max:
@@ -59,12 +71,14 @@ def workload(j: JobRecord) -> str:
 
 
 def place(j: JobRecord) -> str:
+    """'Zürich (ZH)', the canton alone, or 'Switzerland' when unknown."""
     if j.city and j.canton and j.canton not in j.city:
         return f"{j.city} ({j.canton})"
     return j.city or j.canton or "Switzerland"
 
 
 def _grouped(jobs: list[JobRecord]) -> dict[str, list[JobRecord]]:
+    """Jobs grouped by category, in ``CATEGORY_LABELS`` order, empty groups omitted."""
     out: dict[str, list[JobRecord]] = {}
     for key in CATEGORY_LABELS:
         group = [j for j in jobs if j.category == key]
@@ -74,6 +88,7 @@ def _grouped(jobs: list[JobRecord]) -> dict[str, list[JobRecord]]:
 
 
 def render_markdown(d: Digest, tz: str = "Europe/Zurich") -> str:
+    """The daily Markdown report: jobs by category, source-health warnings, run footer."""
     local = d.generated_at.astimezone(ZoneInfo(tz))
     lines = [f"# Actuarial & risk jobs in Switzerland — {local:%A %d.%m.%Y}", ""]
     s = d.stats
@@ -112,6 +127,7 @@ def render_markdown(d: Digest, tz: str = "Europe/Zurich") -> str:
 
 
 def render_console(d: Digest, console: Console | None = None) -> None:
+    """Print the digest as a Rich table."""
     console = console or Console()
     s = d.stats
     console.rule(f"[bold]{len(d.jobs)} new matching jobs[/]  ·  {s.get('active_relevant', 0)} open")
@@ -141,6 +157,12 @@ def render_console(d: Digest, console: Console | None = None) -> None:
 
 
 def export_jobs(jobs: list[JobRecord], path: Path, fmt: str) -> Path:
+    """Write jobs as ``csv``, ``jsonl`` or ``parquet``; list fields become comma-joined.
+
+    Raises:
+        RuntimeError: Parquet requested without the ``analysis`` extra installed.
+        ValueError: Unknown format.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
     rows = [asdict(j) for j in jobs]
     for r in rows:

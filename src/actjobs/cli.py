@@ -41,6 +41,7 @@ VerboseOpt = Annotated[bool, typer.Option("--verbose", "-v", help="Show debug lo
 
 
 def _service(config: Path | None, verbose: bool = False) -> JobService:
+    """Load the service and set up logging; exit with code 2 if the config is missing."""
     try:
         svc = JobService(config)
     except FileNotFoundError as e:
@@ -87,6 +88,8 @@ def run(
 
 
 class _null:
+    """No-op context manager used instead of the spinner in ``--quiet`` mode."""
+
     def __enter__(self) -> None:
         return None
 
@@ -95,6 +98,7 @@ class _null:
 
 
 def _print_source_table(result) -> None:
+    """Per-source status table printed after ``actjobs run``."""
     t = Table(title=f"Run #{result.run_id}: {result.status}", title_justify="left")
     for col in ("source", "status", "fetched", "swiss", "new", "reopened", "req", "time"):
         t.add_column(col, justify="right" if col not in ("source", "status") else "left")

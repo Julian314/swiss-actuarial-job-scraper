@@ -15,11 +15,14 @@ from actjobs.pipeline.normalize import company_key
 
 
 def utcnow() -> str:
+    """Current UTC time in the stored format, e.g. ``2026-10-12T05:00:00+00:00``."""
     return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 @dataclass(slots=True)
 class CompanyRef:
+    """A resolved company row. ``in_registry`` is False for ``auto:`` companies."""
+
     id: int
     key: str
     name: str
@@ -76,6 +79,25 @@ class JobData:
 
 @dataclass(slots=True)
 class JobFilter:
+    """Criteria for ``Repository.query_jobs``. Empty sequences mean "no restriction".
+
+    Attributes:
+        status: ``active``, ``closed``, or None for both.
+        relevant_only: Only relevant jobs (plus borderline ones if ``include_borderline``).
+        include_borderline: See ``relevant_only``.
+        seniorities, categories, cantons, sectors: Allowed values (enum strings, canton codes).
+        languages: Languages the reader speaks; jobs requiring any other language are dropped
+            (applied in Python after ``limit``).
+        min_workload: Drop jobs whose maximum workload is below this (unknown workload passes).
+        first_seen_after: ISO timestamp; only jobs first seen strictly later.
+        first_run_id: Only jobs created by this run (the digest uses this).
+        search: Case-insensitive substring of title or company.
+        not_notified_channel: Only jobs not yet recorded in ``notifications`` for this channel.
+        limit: Maximum rows from SQL.
+        order: ``relevance`` (score, then newest) or ``newest``.
+        extra_ids: Currently unused.
+    """
+
     status: str | None = "active"
     relevant_only: bool = True
     include_borderline: bool = False
@@ -112,6 +134,12 @@ def _json(v: Any) -> str | None:
 
 
 class Repository:
+    """Data access for the whole application; no SQL exists outside this class.
+
+    Every write method commits its own transaction, so an interrupted run keeps the work done
+    so far. The instance caches company aliases, so create one per connection.
+    """
+
     def __init__(self, conn: sqlite3.Connection) -> None:
         self.conn = conn
         self._alias_cache: dict[str, CompanyRef] | None = None
@@ -163,6 +191,7 @@ class Repository:
         self._alias_cache = None
 
     def _load_aliases(self) -> dict[str, CompanyRef]:
+        """Exact aliases (``company_key`` → company), cached until the next sync."""
         if self._alias_cache is None:
             rows = self.conn.execute(
                 """SELECT a.alias_key, c.id, c.key, c.name, c.sector, c.in_registry
@@ -178,7 +207,12 @@ class Repository:
         return CompanyRef(r[0], r[1], r[2], r[3], bool(r[4]))
 
     def resolve_company(self, name: str | None) -> CompanyRef | None:
-        """Map a raw company name to a company row, creating an 'auto:' company if unknown."""
+        """Map a raw company name to a company row, creating an 'auto:' company if unknown.
+
+        Lookup order: exact alias, then prefix aliases (longest first; a short last word
+        needs a word boundary), then a new ``auto:<company_key>`` company with sector
+        ``other``. Returns None only for an empty name.
+        """
         key = company_key(name)
         if not key:
             return None
@@ -217,6 +251,7 @@ class Repository:
 
     # ================================================================== runs
     def start_run(self, trigger: str, classifier_version: str) -> int:
+        """Insert a ``scrape_runs`` row with status ``running``; return its ID."""
         with self.conn:
             cur = self.conn.execute(
                 "INSERT INTO scrape_runs (started_at, trigger, classifier_version) VALUES (?, ?, ?)",
@@ -225,6 +260,7 @@ class Repository:
         return int(cur.lastrowid or 0)
 
     def finish_run(self, run_id: int, status: str, notes: str | None = None) -> None:
+        """Set the final run status and the joined warnings."""
         with self.conn:
             self.conn.execute(
                 "UPDATE scrape_runs SET finished_at=?, status=?, notes=? WHERE id=?",
@@ -232,6 +268,7 @@ class Repository:
             )
 
     def start_source_run(self, run_id: int, source: str) -> int:
+        """Insert a ``source_runs`` row with status ``running``; return its ID."""
         with self.conn:
             cur = self.conn.execute(
                 "INSERT INTO source_runs (run_id, source, started_at) VALUES (?, ?, ?)",
@@ -240,6 +277,7 @@ class Repository:
         return int(cur.lastrowid or 0)
 
     def finish_source_run(self, source_run_id: int, **fields: Any) -> None:
+        """Store a source's final status and counters (keys are ``source_runs`` columns)."""
         fields["finished_at"] = utcnow()
         cols = ", ".join(f"{k}=?" for k in fields)
         with self.conn:
@@ -248,6 +286,7 @@ class Repository:
             )
 
     def recent_fetch_counts(self, source: str, limit: int, before_run: int) -> list[int]:
+        """``fetched`` counts of the source's last ``limit`` ``ok`` runs before ``before_run``."""
         rows = self.conn.execute(
             """SELECT fetched FROM source_runs
                WHERE source=? AND status='ok' AND run_id < ? ORDER BY run_id DESC LIMIT ?""",
@@ -256,15 +295,18 @@ class Repository:
         return [r[0] for r in rows]
 
     def last_successful_run(self) -> sqlite3.Row | None:
+        """Latest run with status ``ok`` or ``partial``."""
         return self.conn.execute(
             """SELECT * FROM scrape_runs WHERE status IN ('ok', 'partial')
                ORDER BY id DESC LIMIT 1"""
         ).fetchone()
 
     def latest_run(self) -> sqlite3.Row | None:
+        """Latest run of any status."""
         return self.conn.execute("SELECT * FROM scrape_runs ORDER BY id DESC LIMIT 1").fetchone()
 
     def source_runs_for(self, run_id: int) -> list[sqlite3.Row]:
+        """All ``source_runs`` rows of a run, by source name."""
         return self.conn.execute(
             "SELECT * FROM source_runs WHERE run_id=? ORDER BY source", (run_id,)
         ).fetchall()
@@ -279,12 +321,14 @@ class Repository:
         return JobRow(*r) if r else None
 
     def find_by_source(self, source: str, source_job_id: str) -> JobRow | None:
+        """The job that this exact listing belongs to."""
         return self._job_row(
             "id = (SELECT job_id FROM job_sources WHERE source=? AND source_job_id=?)",
             (source, source_job_id),
         )
 
     def find_by_fingerprint(self, fingerprint: str) -> JobRow | None:
+        """The job with this cross-source fingerprint."""
         return self._job_row("fingerprint=?", (fingerprint,))
 
     def find_same_posting(
@@ -303,6 +347,7 @@ class Repository:
         return candidates[0] if len(candidates) == 1 else None
 
     def insert_job(self, data: JobData, run_id: int, now: str) -> int:
+        """Insert a new active job first seen in ``run_id``; return its ID."""
         with self.conn:
             cur = self.conn.execute(
                 """INSERT INTO jobs (fingerprint, company_id, company_name_raw, title,
@@ -340,6 +385,10 @@ class Repository:
         return reopened
 
     def update_job(self, job_id: int, now: str, **fields: Any) -> None:
+        """Update the given columns; JSON and boolean values are converted for storage.
+
+        Keys are interpolated into SQL, so only pass internal column names.
+        """
         if not fields:
             return
         for k in ("matched_terms", "llm_verdict", "languages_required"):
@@ -380,6 +429,7 @@ class Repository:
     def link_source(
         self, job_id: int, source: str, source_job_id: str, url: str, raw: dict[str, Any], now: str
     ) -> None:
+        """Upsert a listing for the job and reset its ``missed_runs`` to 0."""
         with self.conn:
             self.conn.execute(
                 """INSERT INTO job_sources (job_id, source, source_job_id, url, first_seen_at,
@@ -392,6 +442,7 @@ class Repository:
             )
 
     def observe(self, run_id: int, job_id: int) -> None:
+        """Record that the job was seen in this run (idempotent)."""
         with self.conn:
             self.conn.execute(
                 "INSERT OR IGNORE INTO job_observations (run_id, job_id) VALUES (?, ?)",
@@ -429,11 +480,13 @@ class Repository:
         ).fetchall()
 
     def job_listings(self, job_id: int) -> list[sqlite3.Row]:
+        """All listings (source, source_job_id, url) of a job."""
         return self.conn.execute(
             "SELECT id, source, source_job_id, url FROM job_sources WHERE job_id=?", (job_id,)
         ).fetchall()
 
     def reset_missed(self, job_id: int) -> None:
+        """Set ``missed_runs`` of every listing of the job back to 0."""
         with self.conn:
             self.conn.execute("UPDATE job_sources SET missed_runs=0 WHERE job_id=?", (job_id,))
 
@@ -459,6 +512,7 @@ class Repository:
 
     # ============================================================ queries
     def query_jobs(self, f: JobFilter) -> list[JobRecord]:
+        """Jobs matching the filter, as public records with company, sources and best URL."""
         where: list[str] = []
         params: list[Any] = []
         if f.status:
@@ -517,6 +571,7 @@ class Repository:
         return records
 
     def get_job(self, job_id: int) -> sqlite3.Row | None:
+        """Every column of one job plus company name and sector."""
         return self.conn.execute(
             """SELECT j.*, c.name AS company, c.sector AS sector FROM jobs j
                LEFT JOIN companies c ON c.id=j.company_id WHERE j.id=?""",
@@ -524,6 +579,7 @@ class Repository:
         ).fetchone()
 
     def iter_jobs_for_reclassify(self) -> list[sqlite3.Row]:
+        """All jobs with the inputs the classifier needs, including any stored category hint."""
         return self.conn.execute(
             """SELECT j.id, j.title, j.description, j.fingerprint, j.llm_verdict,
                       c.sector AS sector,
@@ -534,6 +590,7 @@ class Repository:
         ).fetchall()
 
     def mark_notified(self, job_ids: Iterable[int], channel: str) -> None:
+        """Record that these jobs were delivered to ``channel`` (idempotent)."""
         now = utcnow()
         with self.conn:
             self.conn.executemany(
@@ -543,6 +600,7 @@ class Repository:
 
     # ============================================================ LLM cache
     def llm_cache_get(self, fingerprint: str, model: str, prompt_version: str) -> dict | None:
+        """Cached LLM verdict, if any."""
         r = self.conn.execute(
             """SELECT verdict FROM llm_cache WHERE fingerprint=? AND model=? AND prompt_version=?""",
             (fingerprint, model, prompt_version),
@@ -552,6 +610,7 @@ class Repository:
     def llm_cache_put(
         self, fingerprint: str, model: str, prompt_version: str, verdict: dict
     ) -> None:
+        """Store (or replace) an LLM verdict."""
         with self.conn:
             self.conn.execute(
                 """INSERT OR REPLACE INTO llm_cache (fingerprint, model, prompt_version, verdict,
@@ -561,6 +620,7 @@ class Repository:
 
     # ============================================================ stats
     def stats(self, months: int = 12) -> dict[str, Any]:
+        """Counts for ``actjobs stats``: active/all-time totals, breakdowns and monthly trend."""
         q = self.conn.execute
         return {
             "active_relevant": q(
@@ -617,6 +677,7 @@ class Repository:
 
 
 def _to_record(r: sqlite3.Row) -> JobRecord:
+    """Convert a ``query_jobs`` row to the public record type."""
     return JobRecord(
         id=r["id"],
         title=r["title_normalized"] or r["title"],

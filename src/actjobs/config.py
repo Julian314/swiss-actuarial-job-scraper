@@ -25,10 +25,14 @@ from actjobs.models import Category, Sector, Seniority
 
 
 class _Model(BaseModel):
+    """Base for settings sections: unknown keys are errors, so typos fail loudly."""
+
     model_config = ConfigDict(extra="forbid")
 
 
 class GeneralSettings(_Model):
+    """``[general]``: paths (relative to the project root), timezone, Liechtenstein."""
+
     db_path: Path = Path("data/jobs.db")
     log_dir: Path = Path("logs")
     report_dir: Path = Path("reports")
@@ -37,6 +41,8 @@ class GeneralSettings(_Model):
 
 
 class ScheduleSettings(_Model):
+    """``[schedule]``: daily run time for ``actjobs schedule``."""
+
     time: str = "07:00"  # local time in general.timezone
     run_on_start_if_missed: bool = True
 
@@ -50,6 +56,8 @@ class ScheduleSettings(_Model):
 
 
 class HttpSettings(_Model):
+    """``[http]``: politeness and retry behaviour of ``HttpClient``."""
+
     user_agent: str = (
         "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
         "Chrome/130.0 Safari/537.36 actjobs/0.1"
@@ -61,6 +69,8 @@ class HttpSettings(_Model):
 
 
 class LifecycleSettings(_Model):
+    """``[lifecycle]``: when jobs close and when a source counts as unhealthy."""
+
     close_after_missed_runs: int = 3
     verify_before_close: bool = True  # re-check relevant postings' detail pages before closing
     health_window_runs: int = 7
@@ -68,6 +78,8 @@ class LifecycleSettings(_Model):
 
 
 class OutputSettings(_Model):
+    """``[output]``: what the digest and default queries show (storage is unaffected)."""
+
     seniorities: list[Seniority] = Field(
         default_factory=lambda: [
             Seniority.INTERN,
@@ -88,11 +100,15 @@ class OutputSettings(_Model):
 
 
 class DiscordSettings(_Model):
+    """``[discord]``: optional webhook digest."""
+
     webhook_url: str = ""  # or env ACTJOBS_DISCORD_WEBHOOK
     channel_key: str = "discord-webhook"
 
 
 class LLMSettings(_Model):
+    """``[llm]``: optional local model that settles borderline classifications."""
+
     enabled: bool = False
     backend: Literal["ollama", "openai_compatible"] = "ollama"
     base_url: str = "http://localhost:11434"
@@ -113,6 +129,8 @@ class JobCloudSearch(_Model):
 
 
 class JobCloudSiteSettings(_Model):
+    """``[jobcloud."<name>"]``: one JobCloud board (jobs.ch, jobup.ch)."""
+
     enabled: bool = True
     base_url: str
     detail_path: str  # e.g. "/de/stellenangebote/detail/{id}/"
@@ -121,6 +139,8 @@ class JobCloudSiteSettings(_Model):
 
 
 class Settings(_Model):
+    """The whole ``settings.toml``."""
+
     general: GeneralSettings = Field(default_factory=GeneralSettings)
     schedule: ScheduleSettings = Field(default_factory=ScheduleSettings)
     http: HttpSettings = Field(default_factory=HttpSettings)
@@ -132,7 +152,11 @@ class Settings(_Model):
 
 
 class CareerSite(_Model):
-    """How to read one employer's own career site."""
+    """How to read one employer's own career site.
+
+    ``type`` selects the adapter (``sources._COMPANY_ADAPTERS``); every other key is passed to
+    the adapter's constructor as a dict.
+    """
 
     model_config = ConfigDict(extra="allow")  # adapter-specific parameters
     type: Literal["successfactors", "workday", "smartrecruiters", "greenhouse", "lever", "html"]
@@ -140,6 +164,8 @@ class CareerSite(_Model):
 
 
 class Company(_Model):
+    """One entry of ``companies.yaml``. Aliases ending in ``*`` are prefix matches."""
+
     key: str
     name: str
     sector: Sector = Sector.OTHER
@@ -161,14 +187,17 @@ class AppConfig(BaseModel):
     keywords_hash: str
 
     def path(self, p: Path) -> Path:
+        """Resolve a configured path against the project root unless it is absolute."""
         return p if p.is_absolute() else (self.root / p)
 
     @property
     def db_path(self) -> Path:
+        """Absolute path of the SQLite database."""
         return self.path(self.settings.general.db_path)
 
 
 def default_settings_path() -> Path:
+    """``$ACTJOBS_CONFIG`` if set, else ``./config/settings.toml``."""
     env = os.environ.get("ACTJOBS_CONFIG")
     if env:
         return Path(env).expanduser().resolve()
@@ -176,6 +205,21 @@ def default_settings_path() -> Path:
 
 
 def load_config(settings_path: Path | str | None = None) -> AppConfig:
+    """Load and validate the settings, company registry and keyword rules.
+
+    Args:
+        settings_path: Path to ``settings.toml``. Defaults to ``default_settings_path()``.
+            ``companies.yaml`` and ``keywords.yaml`` are read from the same directory.
+
+    Returns:
+        The validated configuration. ``keywords_hash`` is the first 8 hex chars of the SHA-1
+        of ``keywords.yaml`` and becomes part of ``Classifier.version``.
+
+    Raises:
+        FileNotFoundError: The settings file does not exist.
+        pydantic.ValidationError: A setting has the wrong type or an unknown key.
+        ValueError: ``companies.yaml`` contains duplicate keys.
+    """
     sp = Path(settings_path).expanduser().resolve() if settings_path else default_settings_path()
     if not sp.is_file():
         raise FileNotFoundError(

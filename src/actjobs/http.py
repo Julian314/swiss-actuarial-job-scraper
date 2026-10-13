@@ -33,6 +33,8 @@ class BlockedError(FetchError):
 
 
 class _RetryableStatus(Exception):
+    """Internal: a response status worth retrying (see ``_RETRY_STATUSES``)."""
+
     def __init__(self, response: httpx.Response) -> None:
         super().__init__(f"HTTP {response.status_code} for {response.request.url}")
         self.response = response
@@ -43,6 +45,7 @@ _CHALLENGE_MARKERS = ("captcha-sdk.awswaf", "cf-chl-", "challenge-platform", "px
 
 
 def _retry_after_seconds(response: httpx.Response) -> float | None:
+    """Parse ``Retry-After`` as seconds or an HTTP date; None if absent or invalid."""
     value = response.headers.get("Retry-After")
     if not value:
         return None
@@ -57,6 +60,23 @@ def _retry_after_seconds(response: httpx.Response) -> float | None:
 
 
 class HttpClient:
+    """Polite, synchronous HTTP client shared by all sources during a run.
+
+    Every request is checked against robots.txt (cached per origin), spaced at least
+    ``min_delay_seconds`` from the previous request to the same host, and retried with
+    exponential backoff (or ``Retry-After``) on 408/425/429/5xx and transport errors.
+    401/403 and bot-challenge pages raise ``BlockedError`` instead of being retried.
+
+    Args:
+        settings: The ``[http]`` settings.
+        transport: Optional httpx transport, used by tests to mock the network.
+        sleep: Sleep function used for throttling and backoff (tests pass a no-op).
+        clock: Monotonic clock used for throttling (tests pass a fake).
+
+    Attributes:
+        request_count: Number of HTTP attempts made so far, including robots.txt and retries.
+    """
+
     def __init__(
         self,
         settings: HttpSettings,
@@ -92,6 +112,7 @@ class HttpClient:
 
     # ---------------------------------------------------------------- robots
     def _robots_for(self, url: str) -> urllib.robotparser.RobotFileParser | None:
+        """Fetch and cache robots.txt for the URL's origin; None means "no restrictions"."""
         parts = urlsplit(url)
         origin = f"{parts.scheme}://{parts.netloc}"
         if origin in self._robots:
@@ -116,6 +137,11 @@ class HttpClient:
         return rp
 
     def allowed(self, url: str) -> bool:
+        """Whether robots.txt permits fetching ``url`` with the configured user agent.
+
+        Follows RFC 9309: a 4xx robots.txt allows everything; a 5xx or network error
+        disallows everything.
+        """
         if not self.settings.respect_robots:
             return True
         rp = self._robots_for(url)
@@ -125,6 +151,7 @@ class HttpClient:
 
     # ------------------------------------------------------------- throttling
     def _throttle(self, host: str) -> None:
+        """Sleep until ``min_delay_seconds`` have passed since the last request to ``host``."""
         last = self._last_request.get(host)
         if last is not None:
             wait = self.settings.min_delay_seconds - (self._clock() - last)
@@ -134,6 +161,22 @@ class HttpClient:
 
     # --------------------------------------------------------------- requests
     def request(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
+        """Send a request with robots.txt check, throttling and retries.
+
+        Args:
+            method: HTTP method.
+            url: Absolute URL.
+            **kwargs: Passed to ``httpx.Client.request`` (``params``, ``json``, ``headers``...).
+
+        Returns:
+            The final response. Statuses other than 401/403 and retryable ones are returned
+            as-is, including 404, so callers can inspect them.
+
+        Raises:
+            BlockedError: robots.txt disallows the URL, the server answered 401/403, or it
+                served a bot challenge.
+            FetchError: Retries were exhausted or a non-retryable transport error occurred.
+        """
         if not self.allowed(url):
             raise BlockedError(f"robots.txt disallows {url}")
         host = urlsplit(url).netloc
@@ -177,15 +220,18 @@ class HttpClient:
         return resp
 
     def get(self, url: str, **kwargs: Any) -> httpx.Response:
+        """GET that returns any response status (see ``request``)."""
         return self.request("GET", url, **kwargs)
 
     def get_ok(self, url: str, **kwargs: Any) -> httpx.Response:
+        """GET that raises ``FetchError`` for status >= 400."""
         resp = self.get(url, **kwargs)
         if resp.status_code >= 400:
             raise FetchError(f"HTTP {resp.status_code} for {url}")
         return resp
 
     def post_json(self, url: str, payload: Any, **kwargs: Any) -> httpx.Response:
+        """POST ``payload`` as JSON; raises ``FetchError`` for status >= 400."""
         resp = self.request("POST", url, json=payload, **kwargs)
         if resp.status_code >= 400:
             raise FetchError(f"HTTP {resp.status_code} for {url}: {resp.text[:200]}")

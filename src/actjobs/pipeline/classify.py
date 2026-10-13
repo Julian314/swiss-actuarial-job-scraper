@@ -22,6 +22,8 @@ _SENIORITY_ORDER = [
 
 @dataclass(frozen=True, slots=True)
 class _Rule:
+    """A positive rule from ``keywords.yaml`` ``categories``."""
+
     category: Category
     pattern: re.Pattern[str]
     title_weight: float
@@ -31,6 +33,8 @@ class _Rule:
 
 @dataclass(frozen=True, slots=True)
 class _Exclude:
+    """A negative (title-only) rule from ``keywords.yaml`` ``exclude``."""
+
     pattern: re.Pattern[str]
     weight: float
     veto: bool
@@ -39,6 +43,8 @@ class _Exclude:
 
 @dataclass(frozen=True, slots=True)
 class ClassifierInput:
+    """What the classifier looks at. ``description`` is None before the detail fetch."""
+
     title: str
     description: str | None = None
     sector: str | None = None
@@ -46,6 +52,21 @@ class ClassifierInput:
 
 
 class Classifier:
+    """Rule-based relevance, category, seniority and employment-type classifier.
+
+    All regexes are compiled once from the parsed ``keywords.yaml`` and matched against folded
+    text (lowercase, accent-free). See ``docs/classification.md`` for the algorithm.
+
+    Args:
+        keywords: Parsed ``keywords.yaml``.
+        version_hash: Hash of the rules file, appended to the version so any edit is detected.
+
+    Attributes:
+        version: ``v<keywords version>-<hash>``, stored on every classified job.
+        relevant_threshold: Score from which a job is relevant.
+        borderline_low: Score from which a job is borderline (and a title counts as promising).
+    """
+
     def __init__(self, keywords: dict[str, Any], version_hash: str = "") -> None:
         self.version = (
             f"v{keywords.get('version', 0)}-{version_hash}"
@@ -101,6 +122,12 @@ class Classifier:
 
     # ------------------------------------------------------------------ scoring
     def classify(self, job: ClassifierInput) -> Classification:
+        """Score a posting and determine its category, seniority and employment type.
+
+        score = title score (strongest rule per category + ``extra_title_match`` per extra
+        rule) + description score (capped) + exclude penalties + hint bonus + sector bonus
+        (only if already positive). A veto clamps the score to <= 0.
+        """
         title = fold(job.title)
         desc = fold(job.description or "")
         matched: list[str] = []
@@ -186,6 +213,10 @@ class Classifier:
         return self.classify(ClassifierInput(title)).relevance_score
 
     def seniority(self, folded_title: str, folded_desc: str = "") -> Seniority:
+        """Entry-level title hits win, then the most senior title hit, then description hints.
+
+        Both arguments must already be folded.
+        """
         hits = [
             level
             for level in _SENIORITY_ORDER
@@ -203,6 +234,7 @@ class Classifier:
         return Seniority.UNSPECIFIED
 
     def employment_type(self, folded_title: str, folded_desc: str = "") -> str | None:
+        """First matching type in the title; else ``temporary`` from the description's start."""
         for kind, patterns in self.employment_types.items():
             if any(p.search(folded_title) for p in patterns):
                 return kind
@@ -215,6 +247,7 @@ class Classifier:
         return None
 
 
+# Tie-break order when two categories score the same.
 _CAT_PRIORITY = [
     Category.ACTUARIAL,
     Category.UNDERWRITING,

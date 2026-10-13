@@ -32,6 +32,8 @@ from actjobs.sources.base import Source, SourceContext, json_ld_description
 
 
 class GenericHtmlSource(Source):
+    """CSS-selector scraper; the posting ID is a hash of its link (or title)."""
+
     def __init__(self, company: Company, cfg: dict[str, Any]) -> None:
         self.company = company
         self.name = f"company:{company.key}"
@@ -59,6 +61,11 @@ class GenericHtmlSource(Source):
             yield from self.parse(resp.text, list_url)
 
     def parse(self, html: str, page_url: str) -> Iterator[RawJob]:
+        """Yield one RawJob per ``item`` match.
+
+        Raises:
+            FetchError: ``item`` matched nothing (layout change).
+        """
         tree = LexborHTMLParser(html)
         items = tree.css(self.item)
         if not items:
@@ -87,6 +94,7 @@ class GenericHtmlSource(Source):
             )
 
     def fetch_detail(self, ctx: SourceContext, job: RawJob) -> None:
+        """Description from the ``detail`` selector, else from JSON-LD."""
         if job.url in self.list_urls:
             return
         resp = ctx.http.get_ok(job.url)

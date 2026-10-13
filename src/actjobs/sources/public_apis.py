@@ -15,7 +15,7 @@ from actjobs.sources.base import Source, SourceContext
 
 
 class SmartRecruitersSource(Source):
-    """``careers: {type: smartrecruiters, company_id: AcmeAG}``"""
+    """``careers: {type: smartrecruiters, company_id: AcmeAG}`` (only CH postings are requested)."""
 
     supports_detail = True
 

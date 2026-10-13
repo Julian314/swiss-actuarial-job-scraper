@@ -29,6 +29,12 @@ _RAW_KEYS = (
 
 
 class JobCloudSource(Source):
+    """One JobCloud board, configured by a ``[jobcloud."<name>"]`` table in settings.toml.
+
+    Runs every configured search in order. Keyword searches stop paging at the first page
+    with no promising title, because the board's fuzzy matching ranks noise last.
+    """
+
     default_country = "CH"
     supports_detail = True
 
@@ -47,6 +53,7 @@ class JobCloudSource(Source):
         return f"{self.base_url}{path}" + (f"?{urlencode(params)}" if params else "")
 
     def detail_url(self, job_id: str) -> str:
+        """Public detail page for a posting ID (``detail_path`` with ``{id}`` filled in)."""
         return self.base_url + self.site.detail_path.format(id=job_id)
 
     def fetch(self, ctx: SourceContext) -> Iterator[RawJob]:
@@ -91,6 +98,7 @@ class JobCloudSource(Source):
                 page += 1
 
     def _to_raw(self, item: dict[str, Any], search: JobCloudSearch) -> RawJob | None:
+        """Map one ``__INIT__`` result to a RawJob; None if it lacks an ID or title."""
         job_id = item.get("id") or item.get("job_id")
         title = item.get("title")
         if not job_id or not title:
@@ -135,6 +143,7 @@ class JobCloudSource(Source):
         )
 
     def fetch_detail(self, ctx: SourceContext, job: RawJob) -> None:
+        """Description and publication date from the detail page's JSON-LD JobPosting."""
         resp = ctx.http.get_ok(job.url)
         posting = find_json_ld(resp.text)
         if not posting:
@@ -145,6 +154,7 @@ class JobCloudSource(Source):
             job.posted_at = parse_iso_datetime(str(posting["datePosted"]))
 
     def is_still_open(self, ctx: SourceContext, source_job_id: str, url: str) -> bool | None:
+        """Gone on 404/410 or a ``server.gone``/``notFound`` flag; open if JSON-LD is present."""
         try:
             resp = ctx.http.get(url or self.detail_url(source_job_id))
         except FetchError:

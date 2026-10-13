@@ -27,11 +27,18 @@ from actjobs.sources.base import Source, SourceContext
 
 log = logging.getLogger(__name__)
 
+# Safety net: active jobs that no source has seen for this long are closed.
 STALE_AFTER_DAYS = 60
 
 
 @dataclass
 class SourceResult:
+    """Outcome of one source in one run (mirrors a ``source_runs`` row).
+
+    ``swiss`` counts postings that were not foreign (including skipped ones), ``stored``
+    counts new + seen + reopened, and ``seen_ids`` feeds missed-run counting.
+    """
+
     name: str
     status: SourceStatus = SourceStatus.OK
     fetched: int = 0
@@ -48,6 +55,8 @@ class SourceResult:
 
 @dataclass
 class RunResult:
+    """Outcome of one run. ``status`` is ``ok``, ``partial`` or ``failed``."""
+
     run_id: int
     status: str
     started_at: str
@@ -60,6 +69,19 @@ class RunResult:
 
 
 class Runner:
+    """Executes one scrape run: fetch each source, process every posting, close vanished jobs.
+
+    Create one instance per run (it accumulates new job IDs). ``JobService.run_scrape``
+    provides the lock, the connection and the HTTP client.
+
+    Args:
+        cfg: Loaded configuration.
+        repo: Repository on the run's connection (a throw-away copy for dry runs).
+        http: Shared polite HTTP client.
+        classifier: Rule-based classifier built from ``keywords.yaml``.
+        adjudicator: Optional local LLM for borderline jobs; defaults to none.
+    """
+
     def __init__(
         self,
         cfg: AppConfig,
@@ -84,6 +106,19 @@ class Runner:
         dry_run: bool = False,
         all_source_names: list[str] | None = None,
     ) -> RunResult:
+        """Run the given sources sequentially, then the closing lifecycle.
+
+        Args:
+            sources: Sources to fetch this time.
+            trigger: Free text stored in ``scrape_runs.trigger``.
+            dry_run: Only recorded in the result; the caller supplies a throw-away DB.
+            all_source_names: Every enabled source. Closing requires all of a job's listings
+                on these sources to be stale, even if only a subset ran. Defaults to
+                ``sources``.
+
+        Returns:
+            Per-source results, new job IDs, number of closed jobs and warnings.
+        """
         self.repo.sync_companies(self.cfg.companies)
         started = utcnow()
         run_id = self.repo.start_run(trigger, self.classifier.version)
@@ -136,6 +171,7 @@ class Runner:
         )
 
     def _run_source(self, run_id: int, source: Source) -> SourceResult:
+        """Fetch and process one source in isolation, then assign its health status."""
         res = SourceResult(name=source.name)
         srun = self.repo.start_source_run(run_id, source.name)
         ctx = self._context()
@@ -215,6 +251,12 @@ class Runner:
 
     # -------------------------------------------------------------- posting
     def _process(self, run_id: int, source: Source, raw: RawJob, ctx: SourceContext) -> str:
+        """Locate, dedupe, classify and store one posting.
+
+        Returns:
+            ``foreign`` (not in Switzerland), ``skipped`` (new but unpromising; not stored),
+            ``seen`` / ``reopened`` (matched an existing job), or ``new``.
+        """
         settings = self.cfg.settings
         loc = resolve_location(
             raw,
@@ -293,6 +335,7 @@ class Runner:
         return "new"
 
     def _fetch_detail(self, source: Source, raw: RawJob, ctx: SourceContext) -> None:
+        """Call ``source.fetch_detail``; failures are recorded, never raised."""
         try:
             source.fetch_detail(ctx, raw)
         except FetchError as e:
@@ -311,6 +354,7 @@ class Runner:
         hint: str | None,
         sector: str | None,
     ) -> JobData:
+        """Classify and assemble every column for inserting or updating a job."""
         cls = self.classify(fp, raw.title, description, sector, hint, raw.company)
         wl_min, wl_max = raw.workload_min, raw.workload_max
         if wl_min is None:
@@ -360,7 +404,12 @@ class Runner:
         hint: str | None,
         company_name: str | None,
     ) -> Classification:
-        """Rules first; a borderline result may be settled by the optional local LLM."""
+        """Rules first; a borderline result may be settled by the optional local LLM.
+
+        LLM verdicts are cached in ``llm_cache`` by (fingerprint, model, prompt version). A
+        verdict with confidence >= 0.5 overrides ``is_relevant`` (and ``category`` if the rules
+        said ``other``); it is recorded in ``llm_verdict`` either way.
+        """
         cls = self.classifier.classify(ClassifierInput(title, description, sector, hint))
         if not cls.is_borderline or isinstance(self.adjudicator, NullAdjudicator):
             return cls
@@ -384,6 +433,11 @@ class Runner:
     def _lifecycle(
         self, sources: list[Source], results: list[SourceResult], all_source_names: list[str]
     ) -> int:
+        """Count misses for healthy sources, close stale jobs, and return how many closed.
+
+        Relevant candidates are re-checked with ``Source.is_still_open`` first when
+        ``verify_before_close`` is set; an explicit True keeps the job open.
+        """
         lc = self.cfg.settings.lifecycle
         by_name = {s.name: s for s in sources}
         for r in results:
@@ -419,6 +473,7 @@ class Runner:
 
 
 def _raw_payload(raw: RawJob) -> dict:
+    """What is stored in ``job_sources.raw``."""
     return {"hints": raw.hints, "data": raw.raw}
 
 
