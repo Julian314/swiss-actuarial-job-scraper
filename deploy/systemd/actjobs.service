@@ -1,0 +1,13 @@
+[Unit]
+Description=Swiss actuarial job scraper (daily run)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# Adjust to your checkout. %h = your home directory.
+WorkingDirectory=%h/Projects/swiss-actuarial-job-scraper
+ExecStart=%h/Projects/swiss-actuarial-job-scraper/.venv/bin/actjobs run --quiet --trigger systemd
+# Optional: EnvironmentFile=%h/Projects/swiss-actuarial-job-scraper/.env
+Nice=10
+TimeoutStartSec=2h

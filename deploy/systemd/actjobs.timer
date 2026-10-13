@@ -1,0 +1,12 @@
+[Unit]
+Description=Run the Swiss actuarial job scraper every morning
+
+[Timer]
+# Europe/Zurich local time; systemd handles DST.
+OnCalendar=*-*-* 07:00:00 Europe/Zurich
+# Catch up after the machine was off or asleep at 07:00.
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

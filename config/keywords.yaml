@@ -1,0 +1,122 @@
+# Classification rules for actuarial / insurance / risk jobs.
+#
+# All patterns are Python regexes matched against *folded* text: lowercase, accents removed
+# (ü→u, é→e), dashes normalized. Write patterns accent-free: "rueckversicherung|ruckversicherung".
+# Use \b for word boundaries. The 'version' is stored with every classified job; bump it when you
+# change rules materially, then run `actjobs reclassify`.
+version: 2
+
+thresholds:
+  relevant: 4.0         # score >= relevant  -> relevant
+  borderline_low: 2.0   # borderline_low <= score < relevant -> borderline (optional LLM pass)
+
+scoring:
+  description_cap: 4.0        # max total contribution of description matches
+  extra_title_match: 0.5      # bonus per additional matching rule within the same category
+  sector_bonus:               # applied when the score is already > 0
+    insurance: 1.0
+    reinsurance: 1.0
+    health_insurance: 1.0
+    pension_fund: 1.0
+    consulting: 0.5
+  category_hint_bonus: 2.0    # job came from a board's actuarial/underwriting category listing
+
+# Positive rules. 'title' weight applies to matches in the title, 'desc' to the description.
+categories:
+  actuarial:
+    - {pattern: '\b(?:aktuar|actuar|attuari)', title: 6, desc: 2}
+    - {pattern: 'versicherungsmathemat|mathematiques? actuarielles?|matematica attuariale', title: 6, desc: 2}
+    - {pattern: '\breserving\b|\bloss reserv|\breservist', title: 5, desc: 1}
+    - {pattern: '\bsav\b|\bsaa\b|aktuar sav|actuaire asa', title: 0, desc: 1.5}
+    - {pattern: '\bibnr\b|chain[ -]?ladder|bornhuetter|mortality|sterblichkeit|mortalite|langlebigkeit|longevity', title: 2, desc: 1}
+    - {pattern: '\bpricing actuar|tarifierung|tarification|tarifikation|technische rueckstellungen|technische ruckstellungen|provisions techniques', title: 4, desc: 1}
+  underwriting:
+    - {pattern: '\bunderwrit', title: 5, desc: 1}
+    - {pattern: '\bsouscri(?:pteur|ptrice|ption)\b|sottoscri(?:ttore|ttrice|zione)', title: 5, desc: 1}
+    - {pattern: 'risikopr(?:u|ue)f(?:er|erin|ung)|risk assessor|medical underwrit|leistungsprufer', title: 4, desc: 0.5}
+    - {pattern: '\bfacultative\b|\btreaty\b|\bcasualty\b|specialty lines|\bp&c\b|\bp ?& ?c\b', title: 2, desc: 0.5}
+  risk_management:
+    - {pattern: '\brisk manag|\brisikomanag|gestion des risques|gestione (?:dei|del) rischi', title: 4, desc: 1}
+    - {pattern: '\b(?:market|credit|liquidity|model|insurance|counterparty|investment|portfolio|enterprise) risk\b', title: 4, desc: 1}
+    - {pattern: 'markt ?risik|kredit ?risik|liquiditats ?risik|modell ?risik|risque de (?:marche|credit|liquidite|modele)', title: 4, desc: 1}
+    - {pattern: 'risk analyst|risk control|risikocontrolling|risiko ?controll|risk officer|\berm\b|risk model', title: 4, desc: 1}
+    - {pattern: 'model validation|modellvalidierung|validation des modeles|\bstress ?test', title: 4, desc: 1}
+    - {pattern: '\boperational risk|\bop ?risk|operationelle? risik|\bics\b|internal control', title: 2, desc: 0.5}
+    - {pattern: '\brisk\b|\brisiko|\brisque|\brischi', title: 2, desc: 0}
+  quant_alm:
+    - {pattern: '\bquant\b|quantitative|\bquants?\b', title: 4, desc: 1}
+    - {pattern: '\balm\b|asset[- ]liability|asset and liability|bilanzstrukturmanagement', title: 4, desc: 1}
+    - {pattern: 'financial engineer|\bxva\b|derivat(?:e|ive)s? (?:pricing|valuation)|stochastic|stochasti', title: 3, desc: 1}
+    - {pattern: '\bvaluation\b|\bbewertung', title: 2, desc: 0.5}
+    - {pattern: 'portfolio (?:analyst|construction)|investment analyst|financial analyst', title: 2, desc: 0}
+  insurance_finance:
+    - {pattern: '\bsst\b|swiss solvency|solvency|solvenz|solvabilite', title: 4, desc: 1.5}
+    - {pattern: '\bifrs ?17\b|\bmcev\b|embedded value|\bifrs ?4\b|\bstat(?:utory)? reporting', title: 4, desc: 1.5}
+    - {pattern: 'capital management|kapitalmanagement|risk capital|risikokapital|capital model|economic capital|kapitalmodell', title: 4, desc: 1}
+    - {pattern: 'rueckversicherung|ruckversicherung|reinsurance|reassurance|riassicurazion|retrocession', title: 3, desc: 0.5}
+    - {pattern: '\bnat ?cat\b|catastrophe|cat model|exposure management|naturgefahren', title: 3, desc: 1}
+    - {pattern: 'financial reporting|finanzberichterstattung', title: 1, desc: 0}
+  pension:
+    - {pattern: 'pensionskass|pension fund|caisse de pension|cassa pensione', title: 2, desc: 0.5}
+    - {pattern: 'berufliche vorsorge|\bbvg\b|\blpp\b|prevoyance professionnelle|previdenza professionale', title: 2, desc: 0.5}
+    - {pattern: 'pensionsversicherungsexpert|pension actuar|experte? (?:fur|en) (?:berufliche vorsorge|prevoyance)', title: 6, desc: 2}
+  data_analytics:
+    - {pattern: '\bpricing\b|tarif', title: 3, desc: 0.5}
+    - {pattern: 'statistic|statistik|statistique|statistica|\bstatistician', title: 3, desc: 0.5}
+    - {pattern: 'mathematik|mathematics|mathematicien|mathematiker|matematic', title: 3, desc: 0.5}
+    - {pattern: 'data scien|machine learning|predictive model|\bml engineer', title: 2, desc: 0.5}
+    - {pattern: 'actuarial science|versicherungswissenschaft', title: 0, desc: 2}
+    - {pattern: '\bpython\b|\br\b(?: |,|/)|\bsas\b|\bprophet\b|\bresq\b|\bigloo\b|\bmoses\b', title: 0, desc: 0.5}
+
+# Negative rules (title only unless desc given). 'veto: true' forces "not relevant" unless the
+# title also contains a rule with title weight >= veto_override (e.g. "Aktuar" beats "Assistant").
+veto_override: 5
+exclude:
+  # Apprenticeships are for school leavers, not university students.
+  - {pattern: '\blehrstelle|\blernende|\blehrling|\bberufslehre|\befz\b|\bcfc\b|\bapprenti|\bapprendist|\bkv[- ]lehre|schnupperlehre|\blehre\b|\bberufsmatura', veto: true}
+  # Sales and advisory field jobs.
+  - {pattern: 'kundenberat|versicherungsberat|vorsorgeberat|finanzberat|verkaufsberat|\baussendienst|generalagent|agent general|\bagentur', weight: -5}
+  - {pattern: '\bsales\b|\bverkauf|\bvente\b|\bvendit|\bconseill(?:er|ere)\b|\bconsulente\b|\bakquisiteur|\bacquisition\b|business development|account manag', weight: -3}
+  - {pattern: 'privatkunden|firmenkunden|relationship manag|private bank|wealth manag|anlageberat|kundenbetreu', weight: -4}
+  # IT, security, operations, support functions.
+  - {pattern: 'cyber|information security|informationssicherheit|securite de l.information|\bciso\b|\bit[- ]risk|\bit[- ]security|technology risk|information risk|sap security', weight: -4}
+  # Occupational safety, medical bill checking and forensics also say "risk" or "tarif".
+  - {pattern: 'safety officer|sicherheitsbeauftragt|arbeitssicherheit|brandschutz|securite au travail|security coordinator', weight: -4}
+  - {pattern: 'tarifkontroll|wirtschaftlichkeitspruf|rechnungspruf|leistungspruf|controle des factures', weight: -4}
+  - {pattern: 'forensic|forensik|document review', weight: -3}
+  - {pattern: '\bsoftware engineer|\bdeveloper|entwickler|\bdevops|system ?engineer|\bplatform engineer|\binformatiker', weight: -3}
+  - {pattern: 'kundendienst|customer service|call ?cent|service client|\bhelpdesk|kundencenter', weight: -4}
+  - {pattern: '\bsachbearbeit|\bgestionnaire\b|\bassistent|\bassistant\b|\bassistante\b|administration|sekretar|secretaire|\breception', weight: -2}
+  - {pattern: '\baml\b|\bkyc\b|anti[- ]money|geldwasch|onboarding|sanction', weight: -3}
+  - {pattern: '\bcompliance\b|\blegal\b|jurist|\bjuriste\b|\bavocat|rechtsanwalt|\bcounsel\b', weight: -1.5}
+  - {pattern: 'schaden(?:spezialist|regulier|experte|inspektor|sachbearbeit)|sinistres?\b|\bclaims? (?:handler|adjuster|specialist|manager)|leistungsfall', weight: -2}
+  # Unrelated professions that leak in through fuzzy keyword searches.
+  - {pattern: 'medizin|codier|pflege|\barzt\b|\bmedecin|infirmi|therapeut|apothek|pharmac', weight: -5}
+  - {pattern: 'architekt|bauleit|kalkulator|bauokonom|elektro|mechani|polymechan|monteur|techniker|technicien|automaticien|logisti|lager|chauffeur|koch\b|\bcuisin|reinigung|hauswart|verkaeufer|verkaufer', weight: -6}
+  - {pattern: 'lehrer|lehrperson|enseignant|kita|betreu(?:er|ung)|sozialpad', weight: -6}
+  - {pattern: 'buchhalt|comptab|lohnbuch|payroll|kreditor|debitor|treuhand|steuer(?:berat|experte)|\btax\b', weight: -3}
+  - {pattern: '\bhr\b|human resources|personalwesen|recruit|talent acquisition|ressources humaines', weight: -4}
+  - {pattern: 'marketing|kommunikation|communication|\bpr\b|social media|content', weight: -3}
+  - {pattern: 'audit(?:or|eur|ing)?\b|revision\b|revisor|wirtschaftspruf', weight: -1.5}
+
+seniority:
+  # Evaluated on the title in order; first entry-level hit wins over senior/lead hits,
+  # so "Junior/Senior Actuary" counts as junior (it is open to juniors).
+  title:
+    intern: ['praktik', 'stagist', '\binterns?\b|\binternship', '\bstage\b|\bstagiaire', 'tirocin', 'hochschulprakti', 'summer (?:intern|analyst|associate)', '\bpraktikant']
+    working_student: ['werkstudent', 'working student', '\betudiant', 'studentische', 'student assistant', '\bstudent\b', 'hilfsassistent']
+    trainee: ['\btrainee', 'graduate (?:program|programme|scheme)', 'einstiegsprogramm', 'nachwuchsprogramm', 'career start', 'young professional', 'future talent', 'rotation program']
+    graduate: ['\bgraduates?\b', 'absolvent', 'jeune diplome', 'entry[- ]level', 'berufseinst', '\beinsteiger', '\bdebutant', 'neolaureat', 'hochschulabsolvent']
+    junior: ['\bjunior\b', '\bjr\.?\b']
+    senior: ['\bsenior\b', '\bsr\.?\b', '\bprincipal\b', '\bexpert\b', '\bexperte\b', '\bexperienced\b']
+    lead: ['\bhead\b', '\bleiter', '\bleitung\b', 'teamleit', 'gruppenleit', 'abteilungsleit', '\bchef\b', '\bcheffe\b', '\bresponsable\b', '\bdirector\b', '\bdirektor', '\bdirecteur', '\blead\b', 'team lead', '\bchief\b', '\bmanaging director', '\bvice president\b']
+  # Description signals, used only when the title gives no seniority.
+  description:
+    graduate: ['berufseinst', 'hochschulabsolvent', 'frisch(?:er|e)? (?:abgeschlossen|diplomiert)', '(?:recent|new) graduates?', 'jeune diplome', 'premiere experience', 'erste berufserfahrung', 'first (?:work |professional )?experience', '(?:0|1)\s*-\s*2 (?:jahre|years|ans)']
+    senior: ['(?:mindestens|min\.?|at least|au moins|minimum|mehrjahrige|plusieurs annees)\s*(?:von\s*)?(?:[5-9]|1\d)\+?\s*(?:jahre|years|ans|anni)', '(?:[5-9]|1\d)\+?\s*(?:jahre|years|ans|anni)\s*(?:berufserfahrung|experience|of experience|d.experience|esperienza)', 'langjahrige (?:berufs)?erfahrung|extensive experience|solide experience']
+
+employment_type:
+  internship: ['praktik', '\binterns?\b|\binternship', '\bstage\b|\bstagiaire', 'tirocin']
+  working_student: ['werkstudent', 'working student', '\betudiant']
+  trainee: ['\btrainee', 'graduate (?:program|programme|scheme)']
+  temporary: ['befristet', 'temporar', '\btemporary\b', 'fixed[- ]term', '\bcdd\b', 'a duree determinee', '\bmutterschaftsvertretung|maternity cover|\bvertretung\b']

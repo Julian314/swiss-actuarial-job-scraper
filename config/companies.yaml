@@ -1,0 +1,346 @@
+# Company registry.
+#
+# - sector feeds the classifier (insurers get a small relevance bonus) and trend analysis.
+# - aliases map the many spellings used on job boards to one company. A trailing "*" means
+#   "any name starting with this", e.g. "Swiss Life*" also matches "Swiss Life Asset Managers".
+#   Matching ignores case, accents and legal suffixes (AG, SA, Ltd, Holding, Schweiz, ...).
+# - careers (optional) adds the employer's own career site as a source. Supported types:
+#   successfactors, workday, smartrecruiters, greenhouse, lever, html (see README).
+#   Companies without careers are still covered through jobs.ch / jobup.ch.
+
+companies:
+  # ------------------------------------------------------------------ (re)insurers
+  - key: swiss-re
+    name: Swiss Re
+    sector: reinsurance
+    aliases: ["Swiss Re*", "Swiss Reinsurance*", "Schweizerische Rückversicherung*"]
+    website: https://www.swissre.com
+    careers:
+      type: successfactors
+      base_url: https://careers.swissre.com
+      params: {optionsFacetsDD_country: CH}
+      swiss_only: true
+
+  - key: zurich
+    name: Zurich Insurance
+    sector: insurance
+    aliases: ["Zurich Versicherung*", "Zürich Versicherung*", "Zurich Insurance*", "Zurich Life*",
+              "Zürich Lebensversicherung*", "Zurich Invest*", "Zurich Schweiz", "Zürich Schweiz"]
+    website: https://www.zurich.ch
+    careers:
+      type: successfactors
+      base_url: https://www.careers.zurich.com
+      params: {optionsFacetsDD_country: CH}
+      swiss_only: true
+
+  - key: partnerre
+    name: PartnerRe
+    sector: reinsurance
+    aliases: ["PartnerRe*", "Partner Reinsurance*"]
+    careers:
+      type: successfactors
+      base_url: https://careers.partnerre.com
+      # the country facet is not applied on this site; postings are filtered by location text
+
+  - key: aig
+    name: AIG
+    sector: insurance
+    aliases: ["AIG*", "American International Group*"]
+    careers:
+      type: workday
+      base_url: https://aig.wd1.myworkdayjobs.com
+      tenant: aig
+      site: aig
+
+  - key: swiss-life
+    name: Swiss Life
+    sector: insurance
+    aliases: ["Swiss Life*", "Schweizerische Lebensversicherungs- und Rentenanstalt*"]
+  - key: axa
+    name: AXA Switzerland
+    sector: insurance
+    aliases: ["AXA*"]
+  - key: allianz-suisse
+    name: Allianz Suisse
+    sector: insurance
+    aliases: ["Allianz*"]
+  - key: helvetia-baloise
+    name: Helvetia Baloise
+    sector: insurance
+    aliases: ["Helvetia*", "Baloise*", "Basler Versicherung*", "Bâloise*"]
+  - key: mobiliar
+    name: Die Mobiliar
+    sector: insurance
+    aliases: ["Die Mobiliar*", "Mobiliar*", "Schweizerische Mobiliar*", "La Mobilière*", "La Mobiliare*"]
+  - key: generali
+    name: Generali Switzerland
+    sector: insurance
+    aliases: ["Generali*"]
+  - key: vaudoise
+    name: Vaudoise
+    sector: insurance
+    aliases: ["Vaudoise*"]
+  - key: pax
+    name: Pax Versicherungen
+    sector: insurance
+    aliases: ["Pax, Schweizerische*", "Pax Versicherung*", "Pax Schweizerische*"]
+  - key: emmental
+    name: Emmental Versicherung
+    sector: insurance
+    aliases: ["Emmental Versicherung*"]
+  - key: suva
+    name: Suva
+    sector: insurance
+    aliases: ["Suva*", "Schweizerische Unfallversicherungsanstalt*"]
+  - key: gvz
+    name: Gebäudeversicherung Kanton Zürich
+    sector: insurance
+    aliases: ["GVZ*", "Gebäudeversicherung Kanton Zürich*"]
+  - key: gvb
+    name: GVB Gebäudeversicherung Bern
+    sector: insurance
+    aliases: ["GVB*", "Gebäudeversicherung Bern*"]
+  - key: elips-life
+    name: elipsLife
+    sector: insurance
+    aliases: ["Elips Life*", "elipsLife*"]
+  - key: scor
+    name: SCOR
+    sector: reinsurance
+    aliases: ["SCOR*"]
+  - key: new-re
+    name: New Re (Munich Re)
+    sector: reinsurance
+    aliases: ["New Reinsurance*", "New Re*", "Munich Re*", "Münchener Rück*"]
+  - key: chubb
+    name: Chubb
+    sector: insurance
+    aliases: ["Chubb*"]
+  - key: liberty
+    name: Liberty Specialty Markets
+    sector: insurance
+    aliases: ["Liberty Mutual*", "Liberty Specialty*"]
+  - key: tokio-marine
+    name: Tokio Marine
+    sector: insurance
+    aliases: ["Tokio Marine*", "HCC International*"]
+  - key: hdi-global
+    name: HDI Global
+    sector: insurance
+    aliases: ["HDI*"]
+  - key: gen-re
+    name: Gen Re
+    sector: reinsurance
+    aliases: ["Gen Re*", "General Reinsurance*"]
+
+  # --------------------------------------------------------------- health insurers
+  - key: css
+    name: CSS
+    sector: health_insurance
+    aliases: ["CSS*"]
+  - key: helsana
+    name: Helsana
+    sector: health_insurance
+    aliases: ["Helsana*"]
+  - key: swica
+    name: SWICA
+    sector: health_insurance
+    aliases: ["SWICA*"]
+  - key: sanitas
+    name: Sanitas
+    sector: health_insurance
+    aliases: ["Sanitas*"]
+  - key: visana
+    name: Visana
+    sector: health_insurance
+    aliases: ["Visana*"]
+  - key: groupe-mutuel
+    name: Groupe Mutuel
+    sector: health_insurance
+    aliases: ["Groupe Mutuel*"]
+  - key: concordia
+    name: CONCORDIA
+    sector: health_insurance
+    aliases: ["Concordia Kranken*", "CONCORDIA Schweizerische*", "Concordia"]
+  - key: sympany
+    name: Sympany
+    sector: health_insurance
+    aliases: ["Sympany*"]
+  - key: oekk
+    name: ÖKK
+    sector: health_insurance
+    aliases: ["ÖKK*", "OKK*", "OEKK*"]
+  - key: kpt
+    name: KPT
+    sector: health_insurance
+    aliases: ["KPT*"]
+  - key: atupri
+    name: Atupri
+    sector: health_insurance
+    aliases: ["Atupri*"]
+  - key: assura
+    name: Assura
+    sector: health_insurance
+    aliases: ["Assura*"]
+  - key: egk
+    name: EGK
+    sector: health_insurance
+    aliases: ["EGK*"]
+
+  # ------------------------------------------------------------------ pension funds
+  - key: publica
+    name: PUBLICA
+    sector: pension_fund
+    aliases: ["PUBLICA*", "Pensionskasse des Bundes*"]
+  - key: bvk
+    name: BVK
+    sector: pension_fund
+    aliases: ["BVK*", "BVK Personalvorsorge*"]
+  - key: pk-stadt-zuerich
+    name: Pensionskasse Stadt Zürich
+    sector: pension_fund
+    aliases: ["Pensionskasse Stadt Zürich*"]
+  - key: swisscanto-stiftungen
+    name: Swisscanto Vorsorge
+    sector: pension_fund
+    aliases: ["Swisscanto Vorsorge*", "Swisscanto Sammelstiftung*"]
+  - key: asga
+    name: ASGA Pensionskasse
+    sector: pension_fund
+    aliases: ["ASGA*"]
+  - key: ativa
+    name: Ativa Pensionskassen Management
+    sector: pension_fund
+    aliases: ["Ativa*"]
+
+  # --------------------------------------------------------- actuarial consulting
+  - key: valucor
+    name: Valucor
+    sector: consulting
+    aliases: ["Valucor*"]
+  - key: libera
+    name: Libera
+    sector: consulting
+    aliases: ["Libera AG", "Libera*"]
+  - key: ppcmetrics
+    name: PPCmetrics
+    sector: consulting
+    aliases: ["PPCmetrics*"]
+  - key: prevanto
+    name: Prevanto
+    sector: consulting
+    aliases: ["Prevanto*"]
+  - key: wechsler-partner
+    name: Dr. Wechsler & Partner
+    sector: consulting
+    aliases: ["Dr. Wechsler*", "Wechsler & Partner*"]
+  - key: c-alm
+    name: c-alm
+    sector: consulting
+    aliases: ["c-alm*"]
+  - key: allvisa
+    name: Allvisa
+    sector: consulting
+    aliases: ["Allvisa*"]
+  - key: milliman
+    name: Milliman
+    sector: consulting
+    aliases: ["Milliman*"]
+  - key: wtw
+    name: WTW
+    sector: consulting
+    aliases: ["WTW*", "Willis Towers Watson*", "Towers Watson*"]
+  - key: aon
+    name: Aon
+    sector: consulting
+    aliases: ["Aon*"]
+  - key: marsh-mclennan
+    name: Marsh McLennan
+    sector: consulting
+    aliases: ["Marsh McLennan*", "Marsh*", "Mercer*", "Oliver Wyman*", "Guy Carpenter*"]
+    careers:
+      type: workday
+      base_url: https://marsh.wd1.myworkdayjobs.com
+      tenant: mmc
+      site: MMC
+  - key: deloitte
+    name: Deloitte
+    sector: consulting
+    aliases: ["Deloitte*"]
+  - key: pwc
+    name: PwC
+    sector: consulting
+    aliases: ["PwC*", "PricewaterhouseCoopers*"]
+  - key: ey
+    name: EY
+    sector: consulting
+    aliases: ["EY*", "Ernst & Young*"]
+  - key: kpmg
+    name: KPMG
+    sector: consulting
+    aliases: ["KPMG*"]
+
+  # ------------------------------------------------------------------------ banks
+  - key: ubs
+    name: UBS
+    sector: bank
+    aliases: ["UBS*"]
+  - key: zkb
+    name: Zürcher Kantonalbank
+    sector: bank
+    aliases: ["Zürcher Kantonalbank*", "ZKB*"]
+  - key: raiffeisen
+    name: Raiffeisen
+    sector: bank
+    aliases: ["Raiffeisen*"]
+  - key: julius-baer
+    name: Julius Bär
+    sector: bank
+    aliases: ["Julius Bär*", "Bank Julius Bär*", "Julius Baer*", "Bank Julius Baer*"]
+    careers:
+      type: workday
+      base_url: https://juliusbaer.wd3.myworkdayjobs.com
+      tenant: juliusbaer
+      site: External
+  - key: vontobel
+    name: Vontobel
+    sector: bank
+    aliases: ["Vontobel*", "Bank Vontobel*"]
+  - key: postfinance
+    name: PostFinance
+    sector: bank
+    aliases: ["PostFinance*"]
+  - key: pictet
+    name: Pictet
+    sector: bank
+    aliases: ["Pictet*", "Banque Pictet*"]
+  - key: lombard-odier
+    name: Lombard Odier
+    sector: bank
+    aliases: ["Lombard Odier*", "Banque Lombard Odier*"]
+  - key: lgt
+    name: LGT
+    sector: bank
+    aliases: ["LGT*"]
+  - key: bkb
+    name: Basler Kantonalbank
+    sector: bank
+    aliases: ["Basler Kantonalbank*"]
+  - key: bcv
+    name: Banque Cantonale Vaudoise
+    sector: bank
+    aliases: ["Banque Cantonale Vaudoise*", "BCV*"]
+  - key: cembra
+    name: Cembra Money Bank
+    sector: bank
+    aliases: ["Cembra*"]
+
+  # ------------------------------------------------------------ public / regulators
+  - key: finma
+    name: FINMA
+    sector: regulator
+    aliases: ["FINMA*", "Eidgenössische Finanzmarktaufsicht*"]
+  - key: snb
+    name: Swiss National Bank
+    sector: regulator
+    aliases: ["Schweizerische Nationalbank*", "Swiss National Bank*", "SNB*", "BNS*"]
