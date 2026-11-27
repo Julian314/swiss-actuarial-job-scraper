@@ -101,8 +101,11 @@ not about how often the scraper runs.
 History: in November 2026, Julius Bär and Marsh McLennan failed with 429 while AIG worked. All
 three are Workday tenants behind Cloudflare and run back to back, and the throttle was per host,
 so Workday saw a burst from one IP. The response was the shared `myworkdayjobs.com` bucket, a
-longer 429 backoff and the retry log lines. Workday's limits are tight and not documented. From a
-shared VPN exit IP even the first request can get a 429, so test from the server's own connection.
+longer 429 backoff and the retry log lines. That did not help: every Workday request was refused,
+even the first one after minutes of waiting. A test on the NAS showed the cause: `curl` got 200 and
+Python (`httpx`) got 429 from the same machine, so Cloudflare filters Python clients. The Workday
+adapters were disabled (`careers.enabled: false`). Lesson: if a 429 comes back on the *first*
+request, compare `curl` with a one-line Python request from the same machine before tuning delays.
 
 ### A source is `degraded`
 **Meaning:** the run finished, but some requests failed, such as a single page or a detail page.

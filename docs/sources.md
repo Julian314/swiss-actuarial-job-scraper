@@ -126,7 +126,9 @@ careers:
 
 ### Workday (`sources/workday.py`)
 
-Used for AIG, Julius Bär and Marsh McLennan.
+Configured for AIG, Julius Bär and Marsh McLennan, but **disabled** since 2026-11-27: Workday's
+Cloudflare front answers HTTP 429 to Python clients (a bot filter, not a rate limit). See
+[companies.md §3](companies.md#3-companies-with-their-own-career-site-adapter).
 
 ```yaml
 careers:

@@ -73,7 +73,7 @@ The full list of companies and how each one is scraped is in
 | jobs.ch | Public search and category pages, parsing the embedded `__INIT__` JSON | `robots.txt` forbids `/api/`, so it is not used |
 | jobup.ch | Same platform (JobCloud), French-speaking Switzerland | |
 | Swiss Re, Zurich, PartnerRe | SAP SuccessFactors Career Site Builder HTML | Filtered to Switzerland |
-| AIG, Julius Bär, Marsh McLennan (Mercer, Guy Carpenter, Oliver Wyman) | Workday JSON endpoints | Country facet discovered automatically |
+| AIG, Julius Bär, Marsh McLennan (Mercer, Guy Carpenter, Oliver Wyman) | Workday JSON endpoints | **Disabled:** Workday's Cloudflare refuses Python clients with HTTP 429 (see [docs/companies.md](docs/companies.md#3-companies-with-their-own-career-site-adapter)); covered via jobs.ch/jobup.ch |
 | Any employer | `smartrecruiters`, `greenhouse`, `lever` public APIs or a CSS-selector `html` adapter | Configured in `config/companies.yaml` |
 
 LinkedIn and Indeed are deliberately excluded: their terms forbid scraping and they block
