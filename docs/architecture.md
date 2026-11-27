@@ -148,8 +148,9 @@ Each entry gives the decision, why it was made, and what it costs.
 ### D3 — Politeness is built in, not optional
 - `HttpClient` checks robots.txt and handles its fetch failures as RFC 9309 specifies: 4xx means
   "allow all", 5xx or a network error means "disallow all". It spaces requests to each host at
-  least `min_delay_seconds` apart, retries transient failures with exponential backoff and
-  `Retry-After`, and turns 401/403 and bot-challenge pages into `BlockedError` instead of retrying.
+  least `min_delay_seconds` apart (hosts of a platform listed in `domain_delays`, like Workday,
+  share one spacing), retries transient failures with exponential backoff and `Retry-After`,
+  waits longer and slows down after an HTTP 429, and turns 401/403 and bot-challenge pages into `BlockedError` instead of retrying.
 - A posting's detail page is fetched only when its title already looks promising
   (`Runner._process`), and fuzzy keyword searches stop paging at the first page with nothing
   promising (`JobCloudSource.fetch`). A normal daily run makes a few dozen requests.

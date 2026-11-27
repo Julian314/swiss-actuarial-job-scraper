@@ -65,6 +65,9 @@ docker run -d --name actjobs --restart unless-stopped \
 
 ### Sources
 
+The full list of companies and how each one is scraped is in
+[docs/companies.md](docs/companies.md). In short:
+
 | Source | How | Notes |
 |---|---|---|
 | jobs.ch | Public search and category pages, parsing the embedded `__INIT__` JSON | `robots.txt` forbids `/api/`, so it is not used |
@@ -81,8 +84,10 @@ there and recognized through the company registry.
 ### Politeness
 
 - The scraper honours `robots.txt` (RFC 9309) and sends an honest user agent.
-- Requests to the same host are at least 2.5 s apart.
-- It retries with exponential backoff and respects `Retry-After`.
+- Requests to the same host are at least 2.5 s apart. All Workday career sites share one
+  5 s spacing, because Workday rate-limits per client IP across employers.
+- It retries with exponential backoff and respects `Retry-After`. After an HTTP 429 it waits at
+  least 30 s and slows down for the rest of the run.
 - It detects 403s and bot challenges and reports them as `blocked` instead of retrying.
 - Keyword searches on jobs.ch are fuzzy ("aktuar" also finds "Architekt"), so the scraper stops
   paging once a whole page has nothing promising.

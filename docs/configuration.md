@@ -66,9 +66,15 @@ shipped `config/settings.toml` sets a different value, it is noted.
 |---|---|---|---|
 | `user_agent` | str | a browser-like string ending in `actjobs/0.1` (the shipped file sets `actjobs/0.1 (personal job-search crawler; low volume)`) | Sent with every request, and matched against robots.txt rules |
 | `min_delay_seconds` | float | `2.5` | Minimum gap between requests to the same host |
+| `domain_delays` | table domain → float | `{"myworkdayjobs.com" = 5.0}` | Hosts equal to or under one of these domains share **one** rate-limit bucket with the given delay, instead of one bucket per host. Set it as a `[http.domain_delays]` sub-table. Needed for platforms that rate-limit per client IP across all of their customers' subdomains, like Workday. |
 | `timeout_seconds` | float | `30` | Per-request timeout |
 | `max_retries` | int | `4` | **Total attempts**, including the first, for 408/425/429/5xx and transport errors |
 | `respect_robots` | bool | `true` | Check robots.txt. Only turn this off in tests. |
+
+Retry waits are not configurable: `Retry-After` is honoured (max 300 s); an HTTP 429 without it
+waits 30, 60, 120 s…; other retryable errors use short exponential backoff (2, 4, 8 s…, max 60 s).
+After any 429, the bucket's delay doubles for the rest of the run (max 60 s). See
+[sources.md §4](sources.md#4-httpclient-httppy).
 
 ### `[lifecycle]`: `LifecycleSettings`
 

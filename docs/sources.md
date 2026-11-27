@@ -194,11 +194,11 @@ There is one instance per run, shared by all sources. Every request goes through
 flowchart TD
     A["request(method, url)"] --> B{"allowed(url)?<br/>robots.txt for this origin, cached"}
     B -- no --> X1[raise BlockedError]
-    B -- yes --> C["_throttle(host)<br/>sleep until min_delay_seconds since last request to this host"]
+    B -- yes --> C["_throttle(host)<br/>sleep until the bucket's delay has passed since its last request<br/>(bucket = host, or a shared domain from domain_delays)"]
     C --> D[send]
     D --> E{"status in 408/425/429/5xx<br/>or a transport error?"}
     E -- yes --> F{"attempts < max_retries?"}
-    F -- yes --> G["wait: Retry-After (≤ 300 s)<br/>else exponential with jitter (×2, ≤ 60 s)"] --> C
+    F -- yes --> G["wait: Retry-After (≤ 300 s)<br/>else 429: 30, 60, 120 s…<br/>else exponential with jitter (×2, ≤ 60 s)"] --> C
     F -- no --> X2[raise FetchError]
     E -- no --> H{"401 / 403?"}
     H -- yes --> X1
@@ -211,8 +211,21 @@ flowchart TD
   response is parsed. Any **4xx** means "no restrictions". A **5xx or network error** means
   "disallow everything", which is conservative. The rules are matched against the configured
   `user_agent`. `respect_robots = false` turns the check off; it exists for tests.
+- **Rate-limit buckets:** requests are spaced per *bucket*. A bucket is normally one host, with
+  `min_delay_seconds` between requests. Hosts equal to or under a domain in
+  `[http.domain_delays]` share one bucket with that domain's delay. The default puts every
+  `*.myworkdayjobs.com` tenant (AIG, Marsh McLennan, Julius Bär) in one 5 s bucket, because
+  Workday (behind Cloudflare) limits requests per client IP across tenants. With per-host
+  buckets, the three Workday sources running back to back made a burst from one IP.
 - **Retries:** `max_retries` is the **total number of attempts**, including the first.
-  `request_count` counts every attempt.
+  `request_count` counts every attempt. Each retry is logged at WARNING level with the error,
+  the attempt number and the wait.
+- **429 handling:** a `Retry-After` header is honoured (capped at 300 s). Without it, a 429
+  waits 30 s, then 60 s, 120 s…, because rate-limit windows are usually about a minute and the
+  short 5xx backoff would retry into the same window. Every 429 also doubles the bucket's
+  delay for the rest of the run (`_slow_down`, max 60 s), so later pages, detail fetches and
+  close verifications stay under the limit. The client lives for one run, so the next day
+  starts at normal speed again.
 - **Helpers:** `get` returns any response, which `is_still_open` needs because it inspects 404s.
   `get_ok` and `post_json` raise `FetchError` for status ≥ 400.
 - **Headers:** the `User-Agent` comes from settings. `Accept-Language: de-CH,de;q=0.9,fr-CH;q=0.8,en;q=0.7`.
