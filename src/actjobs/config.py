@@ -63,6 +63,10 @@ class HttpSettings(_Model):
         "Chrome/130.0 Safari/537.36 actjobs/0.1"
     )
     min_delay_seconds: float = 2.5  # per host
+    # Domains whose subdomains share one rate limit, mapped to the delay for that shared bucket.
+    # All Workday tenants (acme.wd3.myworkdayjobs.com, ...) sit behind the same edge, which
+    # limits per client IP, so they must be spaced as one site.
+    domain_delays: dict[str, float] = Field(default_factory=lambda: {"myworkdayjobs.com": 5.0})
     timeout_seconds: float = 30.0
     max_retries: int = 4
     respect_robots: bool = True

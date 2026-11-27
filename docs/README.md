@@ -13,6 +13,7 @@ start and scheduling, see the [project README](../README.md).
 | 4 | [Data model](data-model.md) | Tables, columns, lifecycle, views, migrations | 10 min |
 | 5 | [Classification](classification.md) | The scoring algorithm, `keywords.yaml`, tuning, the optional local LLM | 10 min |
 | 6 | [Location resolution](location.md) | How "Swiss?" and the canton are determined | 5 min |
+| — | [Scraped companies](companies.md) | Every job board search and every company, and how each one is scraped | look up as needed |
 | 7 | [Sources](sources.md) | The adapter contract, each adapter, the polite HTTP client, adding an employer or platform | 15 min |
 | 8 | [Configuration](configuration.md) | Every setting with its default and effect | look up as needed |
 | 9 | [Operations](operations.md) | CLI map, exit codes, monitoring, a troubleshooting runbook | look up as needed |
@@ -27,6 +28,7 @@ start and scheduling, see the [project README](../README.md).
 | Trace why a job was (not) stored | [data-flow.md §4](data-flow.md#4-per-posting-runner_process) |
 | Understand why a job is (not) relevant | [classification.md §2](classification.md#2-the-scoring-algorithm), then `actjobs show <id>` |
 | Tune relevance rules | [classification.md §5](classification.md#tuning-workflow) |
+| See which companies are scraped, and how | [companies.md](companies.md) |
 | Add an employer's career site | [sources.md §5](sources.md#5-recipe-adding-an-employer) |
 | Fix a source that broke | [operations.md §4](operations.md#4-troubleshooting-runbook) |
 | Understand why a job was closed, or wasn't | [data-flow.md §5](data-flow.md#5-closing-vanished-jobs-runner_lifecycle) |
@@ -51,7 +53,7 @@ start and scheduling, see the [project README](../README.md).
       sources/  location  dedupe   classify (+llm)  db.repository ──► SQLite
           │
           ▼
-        http.HttpClient (robots.txt · per-host delay · retries)
+        http.HttpClient (robots.txt · per-host/domain delay · retries)
 ```
 
 ## Conventions used in these docs

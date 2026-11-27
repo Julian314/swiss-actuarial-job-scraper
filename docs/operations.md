@@ -55,7 +55,7 @@ Each day:
 - The trend over time: `SELECT * FROM v_source_health LIMIT 50;`
 
 Typical numbers for a daily run: a few dozen requests, a handful of new jobs, and a duration of a
-few minutes, mostly spent in the 2.5 s per-host delay.
+few minutes, mostly spent in the 2.5 s per-host delay (5 s shared by all Workday tenants).
 
 ## 4. Troubleshooting runbook
 
@@ -82,6 +82,27 @@ holidays for a small employer.
 **Meaning:** the adapter raised an exception, either a layout-change `FetchError` or a bug.
 Check `logs/actjobs.log` for the traceback (`source <name> crashed`). Then proceed as for
 "unhealthy".
+
+### A source failed with `HTTP 429 for …`
+**Meaning:** the site rate-limited us ("Too Many Requests") and every retry was refused too. A
+daily run makes only a few requests per site, so this is about request *bursts* within one run,
+not about how often the scraper runs.
+1. Look for the retry lines in `logs/actjobs.log` (or the bot's log), e.g.
+   `rate limited by marsh.wd1.myworkdayjobs.com: spacing requests to myworkdayjobs.com by 10 s`
+   and `HTTP 429 for …; attempt 1/4 failed, retrying in 30 s`. If the **first** request of the
+   source is already refused, the IP is blocked rather than throttled: test one request by hand
+   from the same machine (`curl -X POST …`) and wait a day before changing anything.
+2. If the 429s start after a few successful requests, the site wants more spacing. Several
+   employers on the same platform often share one limit. Add or raise the platform's entry in
+   `[http.domain_delays]` (e.g. `"myworkdayjobs.com" = 8.0`), then run
+   `actjobs sources check -s <source> -v`.
+3. **No data is lost** in the meantime: a failed source never closes jobs.
+
+History: in November 2026, Julius Bär and Marsh McLennan failed with 429 while AIG worked. All
+three are Workday tenants behind Cloudflare and run back to back, and the throttle was per host,
+so Workday saw a burst from one IP. The response was the shared `myworkdayjobs.com` bucket, a
+longer 429 backoff and the retry log lines. Workday's limits are tight and not documented. From a
+shared VPN exit IP even the first request can get a 429, so test from the server's own connection.
 
 ### A source is `degraded`
 **Meaning:** the run finished, but some requests failed, such as a single page or a detail page.

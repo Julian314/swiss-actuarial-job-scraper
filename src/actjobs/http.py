@@ -1,4 +1,9 @@
-"""Polite HTTP client: per-host rate limiting, robots.txt (RFC 9309), retries with backoff."""
+"""Polite HTTP client: per-host rate limiting, robots.txt (RFC 9309), retries with backoff.
+
+Rate limiting works on *buckets*. Normally a bucket is one host, but hosts under a domain listed
+in ``[http].domain_delays`` share one bucket: all Workday tenants (``*.myworkdayjobs.com``) are
+served by the same infrastructure, which counts requests per client IP across tenants.
+"""
 
 from __future__ import annotations
 
@@ -41,6 +46,16 @@ class _RetryableStatus(Exception):
 
 
 _RETRY_STATUSES = {408, 425, 429, 500, 502, 503, 504}
+_MAX_WAIT_SECONDS = 300.0
+"""Upper bound for any single retry wait, including a server-sent ``Retry-After``."""
+_RATE_LIMIT_FIRST_WAIT = 30.0
+"""First wait after a 429 without ``Retry-After``; doubles per attempt (30, 60, 120 s...).
+
+Rate-limit windows are typically a minute long, so the short exponential backoff used for 5xx
+errors (2, 4, 8 s) would just retry into the same window and fail again.
+"""
+_MAX_PENALTY_DELAY = 60.0
+"""A bucket slowed down after 429s is never spaced more than this (unless configured higher)."""
 _CHALLENGE_MARKERS = ("captcha-sdk.awswaf", "cf-chl-", "challenge-platform", "px-captcha")
 
 
@@ -62,9 +77,12 @@ def _retry_after_seconds(response: httpx.Response) -> float | None:
 class HttpClient:
     """Polite, synchronous HTTP client shared by all sources during a run.
 
-    Every request is checked against robots.txt (cached per origin), spaced at least
-    ``min_delay_seconds`` from the previous request to the same host, and retried with
-    exponential backoff (or ``Retry-After``) on 408/425/429/5xx and transport errors.
+    Every request is checked against robots.txt (cached per origin) and spaced from the previous
+    request to the same *bucket*: the host itself (``min_delay_seconds``), or a shared domain
+    from ``domain_delays`` (its own delay). Requests are retried on 408/425/429/5xx and transport
+    errors: ``Retry-After`` wins if present; a bare 429 waits 30, 60, 120 s...; anything else uses
+    short exponential backoff. After a 429 the bucket's delay is doubled for the rest of the run
+    (the client lives for one run), so later requests stay under the limit.
     401/403 and bot-challenge pages raise ``BlockedError`` instead of being retried.
 
     Args:
@@ -88,7 +106,8 @@ class HttpClient:
         self.settings = settings
         self._sleep = sleep
         self._clock = clock
-        self._last_request: dict[str, float] = {}
+        self._last_request: dict[str, float] = {}  # bucket -> clock time of last request
+        self._penalty: dict[str, float] = {}  # bucket -> delay multiplier after 429s
         self._robots: dict[str, urllib.robotparser.RobotFileParser | None] = {}
         self._client = httpx.Client(
             headers={
@@ -150,14 +169,47 @@ class HttpClient:
         return rp.can_fetch(self.settings.user_agent, url)
 
     # ------------------------------------------------------------- throttling
+    def _bucket(self, host: str) -> tuple[str, float]:
+        """The rate-limit bucket of ``host`` and that bucket's base delay in seconds.
+
+        ``host`` is a netloc such as ``marsh.wd1.myworkdayjobs.com`` (a port is ignored for
+        matching). A host equal to, or a subdomain of, a ``domain_delays`` entry belongs to
+        that domain's shared bucket; any other host is its own bucket.
+        """
+        hostname = host.rsplit("@", 1)[-1].split(":", 1)[0].lower()
+        for domain, delay in self.settings.domain_delays.items():
+            domain = domain.lower()
+            if hostname == domain or hostname.endswith("." + domain):
+                return domain, delay
+        return host, self.settings.min_delay_seconds
+
+    def _delay_for(self, bucket: str, base: float) -> float:
+        """The current delay of ``bucket``: its base delay, slowed down after 429s."""
+        penalty = self._penalty.get(bucket, 1.0)
+        if penalty == 1.0:
+            return base
+        return min(base * penalty, max(base, _MAX_PENALTY_DELAY))
+
     def _throttle(self, host: str) -> None:
-        """Sleep until ``min_delay_seconds`` have passed since the last request to ``host``."""
-        last = self._last_request.get(host)
+        """Sleep until the bucket's delay has passed since the last request to that bucket."""
+        bucket, base = self._bucket(host)
+        last = self._last_request.get(bucket)
         if last is not None:
-            wait = self.settings.min_delay_seconds - (self._clock() - last)
+            wait = self._delay_for(bucket, base) - (self._clock() - last)
             if wait > 0:
                 self._sleep(wait)
-        self._last_request[host] = self._clock()
+        self._last_request[bucket] = self._clock()
+
+    def _slow_down(self, host: str) -> None:
+        """Double the delay of ``host``'s bucket for the rest of this client's life (one run)."""
+        bucket, base = self._bucket(host)
+        self._penalty[bucket] = self._penalty.get(bucket, 1.0) * 2
+        log.warning(
+            "rate limited by %s: spacing requests to %s by %.0f s from now on",
+            host,
+            bucket,
+            self._delay_for(bucket, base),
+        )
 
     # --------------------------------------------------------------- requests
     def request(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
@@ -167,6 +219,9 @@ class HttpClient:
             method: HTTP method.
             url: Absolute URL.
             **kwargs: Passed to ``httpx.Client.request`` (``params``, ``json``, ``headers``...).
+
+        Retries (see the class docstring) are logged at WARNING level with the status, the
+        attempt number and the wait, so a failing source shows *how* it failed in the log.
 
         Returns:
             The final response. Statuses other than 401/403 and retryable ones are returned
@@ -182,17 +237,35 @@ class HttpClient:
         host = urlsplit(url).netloc
 
         def _wait(state: RetryCallState) -> float:
+            """How long to wait before the next attempt."""
             exc = state.outcome.exception() if state.outcome else None
             if isinstance(exc, _RetryableStatus):
                 ra = _retry_after_seconds(exc.response)
                 if ra is not None:
-                    return min(ra, 300.0)
+                    return min(ra, _MAX_WAIT_SECONDS)
+                if exc.response.status_code == 429:
+                    wait = _RATE_LIMIT_FIRST_WAIT * 2 ** (state.attempt_number - 1)
+                    return min(wait, _MAX_WAIT_SECONDS)
             return wait_exponential_jitter(multiplier=2, max=60)(state)
+
+        def _log_retry(state: RetryCallState) -> None:
+            """Log each retry, e.g. ``HTTP 429 for <url>; attempt 1/4 failed, retrying in 30 s``."""
+            exc = state.outcome.exception() if state.outcome else None
+            wait = state.next_action.sleep if state.next_action else 0.0
+            log.warning(
+                "%s; attempt %d/%d failed, retrying in %.0f s",
+                exc,
+                state.attempt_number,
+                max(1, self.settings.max_retries),
+                wait,
+            )
 
         def _do() -> httpx.Response:
             self._throttle(host)
             self.request_count += 1
             resp = self._client.request(method, url, **kwargs)
+            if resp.status_code == 429:
+                self._slow_down(host)
             if resp.status_code in _RETRY_STATUSES:
                 raise _RetryableStatus(resp)
             return resp
@@ -201,6 +274,7 @@ class HttpClient:
             stop=stop_after_attempt(max(1, self.settings.max_retries)),
             wait=_wait,
             sleep=self._sleep,
+            before_sleep=_log_retry,
             retry=retry_if_exception(
                 lambda e: isinstance(e, (_RetryableStatus, httpx.TransportError))
             ),

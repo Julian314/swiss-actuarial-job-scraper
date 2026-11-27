@@ -115,3 +115,89 @@ def test_transport_error_retried() -> None:
     with client() as c:
         assert c.get("https://ex.ch/jobs").text == "ok"
     assert route.call_count == 2
+
+
+# ------------------------------------------------------------ shared buckets and 429 handling
+WD_A = "https://aig.wd1.myworkdayjobs.com"
+WD_B = "https://marsh.wd1.myworkdayjobs.com"
+
+
+def _no_robots(*origins: str) -> None:
+    for origin in origins:
+        respx.get(f"{origin}/robots.txt").respond(404)
+
+
+@respx.mock
+def test_workday_tenants_share_one_bucket() -> None:
+    _no_robots(WD_A, WD_B)
+    respx.get(f"{WD_A}/jobs").respond(200)
+    respx.get(f"{WD_B}/jobs").respond(200)
+    clock = FakeClock()
+    with client(clock, domain_delays={"myworkdayjobs.com": 5.0}) as c:
+        c.get(f"{WD_A}/jobs")  # robots (no wait) + page (waits 5 s)
+        clock.sleeps.clear()
+        c.get(f"{WD_B}/jobs")  # other tenant, same bucket: robots must wait 5 s again
+    assert clock.sleeps and clock.sleeps[0] == pytest.approx(5.0)
+
+
+@respx.mock
+def test_unrelated_hosts_keep_min_delay() -> None:
+    _no_robots("https://ex.ch")
+    respx.get("https://ex.ch/jobs").respond(200)
+    clock = FakeClock()
+    with client(clock, domain_delays={"myworkdayjobs.com": 5.0}) as c:
+        c.get("https://ex.ch/jobs")
+    assert clock.sleeps == [pytest.approx(2.0)]
+
+
+@respx.mock
+def test_bare_429_waits_long_then_succeeds() -> None:
+    _no_robots("https://ex.ch")
+    route = respx.get("https://ex.ch/jobs").mock(
+        side_effect=[httpx.Response(429), httpx.Response(200, text="ok")]
+    )
+    clock = FakeClock()
+    with client(clock) as c:
+        assert c.get("https://ex.ch/jobs").text == "ok"
+    assert route.call_count == 2
+    assert 30.0 in clock.sleeps
+
+
+@respx.mock
+def test_429_with_retry_after_uses_it() -> None:
+    _no_robots("https://ex.ch")
+    respx.get("https://ex.ch/jobs").mock(
+        side_effect=[httpx.Response(429, headers={"Retry-After": "7"}), httpx.Response(200)]
+    )
+    clock = FakeClock()
+    with client(clock) as c:
+        c.get("https://ex.ch/jobs")
+    assert 7.0 in clock.sleeps
+    assert 30.0 not in clock.sleeps
+
+
+@respx.mock
+def test_429_slows_down_the_bucket_for_the_rest_of_the_run() -> None:
+    _no_robots("https://ex.ch")
+    respx.get("https://ex.ch/1").mock(
+        side_effect=[httpx.Response(429, headers={"Retry-After": "0"}), httpx.Response(200)]
+    )
+    respx.get("https://ex.ch/2").respond(200)
+    clock = FakeClock()
+    with client(clock) as c:
+        c.get("https://ex.ch/1")
+        clock.sleeps.clear()
+        c.get("https://ex.ch/2")
+    assert clock.sleeps == [pytest.approx(4.0)]  # 2 s base delay, doubled after the 429
+
+
+@respx.mock
+def test_slow_down_is_capped() -> None:
+    _no_robots("https://ex.ch")
+    respx.get("https://ex.ch/jobs").respond(429, headers={"Retry-After": "0"})
+    clock = FakeClock()
+    with client(clock) as c:
+        for _ in range(4):  # 4 calls x 3 attempts = 12 doublings of the 2 s delay
+            with pytest.raises(FetchError):
+                c.get("https://ex.ch/jobs")
+    assert max(clock.sleeps) <= 60.0

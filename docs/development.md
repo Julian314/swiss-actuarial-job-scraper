@@ -73,7 +73,7 @@ sleeping is replaced by a no-op, and every DB lives in `tmp_path`.
 | `test_normalize.py` | `clean_title`, `title_key`, workload, salary, HTML→text, dates, `company_key`, `fold` | parametrized pure functions |
 | `test_location.py` | `resolve_segment`, `resolve_location`, `clean_city`, Liechtenstein, default country | parametrized pure functions |
 | `test_classify.py` | Relevant and not-relevant title lists, veto, description lift, hint bonus, borderline band, version | parametrized against the **real** `config/keywords.yaml` |
-| `test_http.py` | robots.txt semantics, per-host rate limit (fake clock), retries, 403 → blocked | `@respx.mock` + `FakeClock` |
+| `test_http.py` | robots.txt semantics, per-host and shared-domain rate limits (fake clock), retries, 429 backoff and slow-down, 403 → blocked | `@respx.mock` + `FakeClock` |
 | `test_sources_ats.py` | SuccessFactors, Workday, SmartRecruiters, Greenhouse, Lever, generic HTML adapters | `@respx.mock` with recorded or representative payloads |
 | `test_repository.py` | Company alias and prefix resolution (incl. "Swiss Retail" ≠ Swiss Re), auto-company merging | temporary SQLite file |
 | `test_pipeline.py` | End-to-end runs against a fake jobs.ch: dedupe, idempotency, closing and reopening, verification, failure safety, health, robots block, dry run, bot queries, reclassify, lock | `JobService` + `jobsch` fixture |

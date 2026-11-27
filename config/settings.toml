@@ -18,6 +18,12 @@ timeout_seconds = 30
 max_retries = 4
 respect_robots = true
 
+[http.domain_delays]
+# Hosts under these domains share ONE rate-limit bucket with this delay (seconds).
+# All Workday tenants (aig.wd1..., marsh.wd1..., juliusbaer.wd3...) sit behind the same edge,
+# which rate-limits per client IP across tenants (HTTP 429 from Cloudflare).
+"myworkdayjobs.com" = 5.0
+
 [lifecycle]
 close_after_missed_runs = 3     # healthy runs a posting must be missing before it is closed
 verify_before_close = true      # re-check relevant postings' detail pages before closing
