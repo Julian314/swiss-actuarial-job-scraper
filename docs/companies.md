@@ -11,9 +11,10 @@ whenever you add a company (see [§5](#5-adding-a-company)).
 
 ## 1. Two ways a company gets covered
 
-1. **Its own career site.** Six employers have an adapter that reads their career portal
-   directly ([§3](#3-companies-with-their-own-career-site-adapter)). This finds postings that
-   never appear on job boards.
+1. **Its own career site.** Three employers (Swiss Re, Zurich, PartnerRe) have an active
+   adapter that reads their career portal directly
+   ([§3](#3-companies-with-their-own-career-site-adapter)). This finds postings that never
+   appear on job boards. Three more Workday adapters are configured but switched off.
 2. **Job boards: jobs.ch and jobup.ch.** Every posting found there is stored, from *any*
    employer, including employers not listed on this page ([§2](#2-job-boards)). The registry in
    [§4](#4-all-companies-in-the-registry) only *recognizes* employers: a job-board posting
@@ -61,14 +62,21 @@ promising.
 | Swiss Re | SAP SuccessFactors, HTML search pages | `https://careers.swissre.com/search/` | Site facet `optionsFacetsDD_country=CH` |
 | Zurich Insurance | SAP SuccessFactors, HTML search pages | `https://www.careers.zurich.com/search/` | Site facet `optionsFacetsDD_country=CH` |
 | PartnerRe | SAP SuccessFactors, HTML search pages | `https://careers.partnerre.com/search/` | The facet is ignored by this site, so postings are filtered by location text |
-| AIG | Workday, JSON API | `POST https://aig.wd1.myworkdayjobs.com/wday/cxs/aig/aig/jobs` | Country facet "Switzerland", found automatically |
-| Marsh McLennan (incl. Mercer, Oliver Wyman, Guy Carpenter) | Workday, JSON API | `POST https://marsh.wd1.myworkdayjobs.com/wday/cxs/mmc/MMC/jobs` | Country facet "Switzerland", found automatically |
-| Julius Bär | Workday, JSON API | `POST https://juliusbaer.wd3.myworkdayjobs.com/wday/cxs/juliusbaer/External/jobs` | Country facet "Switzerland", found automatically |
+| AIG *(disabled)* | Workday, JSON API | `POST https://aig.wd1.myworkdayjobs.com/wday/cxs/aig/aig/jobs` | Country facet "Switzerland", found automatically |
+| Marsh McLennan (incl. Mercer, Oliver Wyman, Guy Carpenter) *(disabled)* | Workday, JSON API | `POST https://marsh.wd1.myworkdayjobs.com/wday/cxs/mmc/MMC/jobs` | Country facet "Switzerland", found automatically |
+| Julius Bär *(disabled)* | Workday, JSON API | `POST https://juliusbaer.wd3.myworkdayjobs.com/wday/cxs/juliusbaer/External/jobs` | Country facet "Switzerland", found automatically |
 
 Details of each adapter (pagination, detail pages, how a closed posting is detected) are in
-[sources.md §3](sources.md#3-the-adapters). All Workday tenants share one 5 s request spacing,
-because Workday rate-limits per client IP across employers
-([sources.md §4](sources.md#4-httpclient-httppy)).
+[sources.md §3](sources.md#3-the-adapters).
+
+**Why the Workday adapters are disabled (since 2026-11-27):** Workday's Cloudflare front answers
+HTTP 429 to the scraper's Python HTTP client, while `curl` from the same server at the same moment
+gets 200. That is a bot filter, not a rate limit, so waiting or spacing requests does not help, and
+the project doesn't disguise its client to get past bot protection. AIG, Marsh McLennan and
+Julius Bär are still covered through jobs.ch/jobup.ch, but postings that exist only on their
+career sites are missed (about 7 relevant jobs in October 2026, mostly Julius Bär). To try again,
+set `enabled: true` (or delete the line) in `config/companies.yaml` and run
+`actjobs sources check -s company:julius-baer -v`.
 
 ## 4. All companies in the registry
 
@@ -82,7 +90,7 @@ their own adapter (§3).
 | Swiss Re *(reinsurer)* | **Own career site (SuccessFactors)** + jobs.ch / jobup.ch | `Swiss Re*`, `Swiss Reinsurance*`, `Schweizerische Rückversicherung*` |
 | Zurich Insurance | **Own career site (SuccessFactors)** + jobs.ch / jobup.ch | `Zurich Versicherung*`, `Zürich Versicherung*`, `Zurich Insurance*`, `Zurich Life*`, `Zürich Lebensversicherung*`, `Zurich Invest*`, `Zurich Schweiz`, `Zürich Schweiz` |
 | PartnerRe *(reinsurer)* | **Own career site (SuccessFactors)** + jobs.ch / jobup.ch | `PartnerRe*`, `Partner Reinsurance*` |
-| AIG | **Own career site (Workday)** + jobs.ch / jobup.ch | `AIG*`, `American International Group*` |
+| AIG | jobs.ch / jobup.ch (Workday adapter disabled) | `AIG*`, `American International Group*` |
 | Swiss Life | jobs.ch / jobup.ch | `Swiss Life*`, `Schweizerische Lebensversicherungs- und Rentenanstalt*` |
 | AXA Switzerland | jobs.ch / jobup.ch | `AXA*` |
 | Allianz Suisse | jobs.ch / jobup.ch | `Allianz*` |
@@ -147,7 +155,7 @@ their own adapter (§3).
 | Milliman | jobs.ch / jobup.ch | `Milliman*` |
 | WTW | jobs.ch / jobup.ch | `WTW*`, `Willis Towers Watson*`, `Towers Watson*` |
 | Aon | jobs.ch / jobup.ch | `Aon*` |
-| Marsh McLennan | **Own career site (Workday)** + jobs.ch / jobup.ch | `Marsh McLennan*`, `Marsh*`, `Mercer*`, `Oliver Wyman*`, `Guy Carpenter*` |
+| Marsh McLennan | jobs.ch / jobup.ch (Workday adapter disabled) | `Marsh McLennan*`, `Marsh*`, `Mercer*`, `Oliver Wyman*`, `Guy Carpenter*` |
 | Deloitte | jobs.ch / jobup.ch | `Deloitte*` |
 | PwC | jobs.ch / jobup.ch | `PwC*`, `PricewaterhouseCoopers*` |
 | EY | jobs.ch / jobup.ch | `EY*`, `Ernst & Young*` |
@@ -160,7 +168,7 @@ their own adapter (§3).
 | UBS | jobs.ch / jobup.ch | `UBS*` |
 | Zürcher Kantonalbank | jobs.ch / jobup.ch | `Zürcher Kantonalbank*`, `ZKB*` |
 | Raiffeisen | jobs.ch / jobup.ch | `Raiffeisen*` |
-| Julius Bär | **Own career site (Workday)** + jobs.ch / jobup.ch | `Julius Bär*`, `Bank Julius Bär*`, `Julius Baer*`, `Bank Julius Baer*` |
+| Julius Bär | jobs.ch / jobup.ch (Workday adapter disabled) | `Julius Bär*`, `Bank Julius Bär*`, `Julius Baer*`, `Bank Julius Baer*` |
 | Vontobel | jobs.ch / jobup.ch | `Vontobel*`, `Bank Vontobel*` |
 | PostFinance | jobs.ch / jobup.ch | `PostFinance*` |
 | Pictet | jobs.ch / jobup.ch | `Pictet*`, `Banque Pictet*` |

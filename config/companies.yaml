@@ -48,6 +48,10 @@ companies:
     aliases: ["AIG*", "American International Group*"]
     careers:
       type: workday
+      # Disabled 2026-11-27: Workday's Cloudflare answers HTTP 429 to Python clients (curl from
+      # the same server gets 200), so this is a bot filter, not a rate limit. We don't disguise the
+      # scraper. Postings that also appear on jobs.ch/jobup.ch are still found there.
+      enabled: false
       base_url: https://aig.wd1.myworkdayjobs.com
       tenant: aig
       site: aig
@@ -260,6 +264,10 @@ companies:
     aliases: ["Marsh McLennan*", "Marsh*", "Mercer*", "Oliver Wyman*", "Guy Carpenter*"]
     careers:
       type: workday
+      # Disabled 2026-11-27: Workday's Cloudflare answers HTTP 429 to Python clients (curl from
+      # the same server gets 200), so this is a bot filter, not a rate limit. We don't disguise the
+      # scraper. Postings that also appear on jobs.ch/jobup.ch are still found there.
+      enabled: false
       base_url: https://marsh.wd1.myworkdayjobs.com
       tenant: mmc
       site: MMC
@@ -299,6 +307,10 @@ companies:
     aliases: ["Julius Bär*", "Bank Julius Bär*", "Julius Baer*", "Bank Julius Baer*"]
     careers:
       type: workday
+      # Disabled 2026-11-27: Workday's Cloudflare answers HTTP 429 to Python clients (curl from
+      # the same server gets 200), so this is a bot filter, not a rate limit. We don't disguise the
+      # scraper. Postings that also appear on jobs.ch/jobup.ch are still found there.
+      enabled: false
       base_url: https://juliusbaer.wd3.myworkdayjobs.com
       tenant: juliusbaer
       site: External
